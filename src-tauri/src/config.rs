@@ -1,0 +1,132 @@
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::PathBuf;
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_port() -> u16 {
+    7678
+}
+
+fn default_relay_port() -> u16 {
+    7679
+}
+
+fn default_events() -> Vec<String> {
+    vec![
+        "session.completed".to_string(),
+        "session.stopped".to_string(),
+        "session.failed".to_string(),
+    ]
+}
+
+fn default_sortie_path() -> String {
+    "sortie".to_string()
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Project {
+    pub id: String,
+    pub name: String,
+    /// Absolute path to the project's WORKFLOW.md.
+    pub workflow_path: String,
+    #[serde(default = "default_port")]
+    pub port: u16,
+    #[serde(default)]
+    pub env_file: Option<String>,
+    #[serde(default = "default_true")]
+    pub auto_start: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct DingTalkConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub webhook_url: String,
+    #[serde(default)]
+    pub secret: String,
+    #[serde(default)]
+    pub at_mobiles: Vec<String>,
+    #[serde(default = "default_events")]
+    pub events: Vec<String>,
+}
+
+impl Default for DingTalkConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            webhook_url: String::new(),
+            secret: String::new(),
+            at_mobiles: Vec::new(),
+            events: default_events(),
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct AppConfig {
+    #[serde(default)]
+    pub projects: Vec<Project>,
+    #[serde(default)]
+    pub dingtalk: DingTalkConfig,
+    #[serde(default = "default_relay_port")]
+    pub relay_port: u16,
+    #[serde(default = "default_true")]
+    pub notify_os: bool,
+    #[serde(default = "default_sortie_path")]
+    pub sortie_path: String,
+    #[serde(default)]
+    pub autostart: bool,
+}
+
+impl Default for AppConfig {
+    fn default() -> Self {
+        Self {
+            projects: Vec::new(),
+            dingtalk: DingTalkConfig::default(),
+            relay_port: default_relay_port(),
+            notify_os: true,
+            sortie_path: default_sortie_path(),
+            autostart: false,
+        }
+    }
+}
+
+pub fn config_dir() -> PathBuf {
+    dirs::config_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("sortie-desktop")
+}
+
+pub fn config_path() -> PathBuf {
+    config_dir().join("config.json")
+}
+
+pub fn load() -> AppConfig {
+    let path = config_path();
+    match fs::read_to_string(&path) {
+        Ok(raw) => serde_json::from_str(&raw).unwrap_or_else(|e| {
+            eprintln!("sortie-desktop: invalid config at {}: {e}", path.display());
+            AppConfig::default()
+        }),
+        Err(_) => AppConfig::default(),
+    }
+}
+
+pub fn save(cfg: &AppConfig) -> Result<(), String> {
+    let dir = config_dir();
+    fs::create_dir_all(&dir).map_err(|e| format!("无法创建配置目录 {}: {e}", dir.display()))?;
+    let raw = serde_json::to_string_pretty(cfg).map_err(|e| e.to_string())?;
+    fs::write(config_path(), raw).map_err(|e| format!("无法写入配置: {e}"))
+}
+
+/// Directory that holds the workflow file; sortie runs with this as its cwd.
+pub fn project_dir(project: &Project) -> PathBuf {
+    PathBuf::from(&project.workflow_path)
+        .parent()
+        .map(|p| p.to_path_buf())
+        .unwrap_or_else(|| PathBuf::from("."))
+}

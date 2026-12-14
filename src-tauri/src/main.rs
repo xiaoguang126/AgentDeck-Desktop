@@ -1,0 +1,101 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod commands;
+mod config;
+mod dingtalk;
+mod relay;
+mod sortie_api;
+mod state;
+mod supervisor;
+mod tray;
+
+use state::AppState;
+use tauri::Manager;
+use tauri_plugin_autostart::ManagerExt as AutostartExt;
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
+        .setup(|app| {
+            let cfg = config::load();
+            let state = AppState::new(cfg.clone());
+            app.manage(state.clone());
+
+            use tauri_plugin_notification::NotificationExt;
+            let _ = app.notification().request_permission();
+
+            tray::create(app.handle())?;
+
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(e) = relay::start(handle).await {
+                    eprintln!("sortie-desktop: 本地通知转发启动失败: {e}");
+                }
+            });
+
+            if cfg.autostart {
+                let _ = app.autolaunch().enable();
+            }
+
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let state = handle.state::<AppState>();
+                let projects = state.config.read().await.projects.clone();
+                for project in projects.into_iter().filter(|p| p.auto_start) {
+                    if let Err(e) = supervisor::start(handle.clone(), &state, &project).await {
+                        eprintln!("sortie-desktop: 自动启动 {} 失败: {e}", project.name);
+                    }
+                }
+            });
+
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::get_config,
+            commands::save_config,
+            commands::detect_sortie,
+            commands::add_project,
+            commands::update_project,
+            commands::remove_project,
+            commands::start_project,
+            commands::stop_project,
+            commands::restart_project,
+            commands::get_status,
+            commands::get_state,
+            commands::get_runs,
+            commands::get_logs,
+            commands::open_dashboard,
+            commands::open_url,
+            commands::test_dingtalk,
+            commands::relay_info,
+            commands::set_autostart,
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                tray::stop_all(app);
+            }
+        });
+}

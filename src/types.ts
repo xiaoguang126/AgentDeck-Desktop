@@ -1,0 +1,144 @@
+export type Project = {
+  id: string;
+  name: string;
+  workflow_path: string;
+  port: number;
+  env_file: string | null;
+  auto_start: boolean;
+};
+
+export type DingTalkConfig = {
+  enabled: boolean;
+  webhook_url: string;
+  secret: string;
+  at_mobiles: string[];
+  events: string[];
+};
+
+export type AppConfig = {
+  projects: Project[];
+  dingtalk: DingTalkConfig;
+  relay_port: number;
+  notify_os: boolean;
+  sortie_path: string;
+  autostart: boolean;
+};
+
+export type ProjectStatus = {
+  running: boolean;
+  attached: boolean;
+  pid: number | null;
+  port: number;
+  started_at: number | null;
+  workflow_path: string;
+  workflow_dir: string;
+};
+
+export type LogLine = {
+  at: string;
+  stream: string;
+  line: string;
+};
+
+export type SortieInfo = {
+  found: boolean;
+  path: string;
+  version: string;
+  error: string | null;
+};
+
+export type RunningSession = {
+  issue_identifier: string;
+  issue_title: string;
+  issue_url?: string;
+  state?: string;
+  session_id?: string;
+  turn_count?: number;
+  status_text?: string;
+  status_text_full?: string;
+  last_event?: string;
+  last_event_at?: string;
+  started_at?: string;
+  agent_kind?: string;
+  model_name?: string;
+  configured_model?: string;
+  tokens?: { total_tokens?: number };
+  estimated_cost_usd?: number;
+  dispatch_id?: string;
+  rule_name?: string;
+  stall_text?: string | null;
+};
+
+export type RetryEntry = {
+  issue_identifier: string;
+  issue_title: string;
+  attempt?: number;
+  due_at?: string;
+  error?: string;
+  status_text?: string;
+  status_text_full?: string;
+  issue_url?: string;
+};
+
+export type AttentionItem = {
+  id: string;
+  kind: string;
+  severity: string;
+  since?: string;
+  reason_text?: string;
+  why_text?: string;
+  clears_text?: string;
+  issue_identifier?: string;
+  issue_title?: string;
+  issue_url?: string;
+  action?: { kind: string; url?: string };
+  acknowledged_at?: string | null;
+};
+
+export type Counts = {
+  running?: number;
+  retrying?: number;
+  budget_exhausted?: number;
+  parked?: number;
+  pending_reactions?: number;
+  between_stages?: number;
+  held?: number;
+  attention?: number;
+};
+
+export type SortieState = {
+  generated_at?: string;
+  version?: string;
+  started_at?: string;
+  counts?: Counts;
+  running?: RunningSession[];
+  retrying?: RetryEntry[];
+  attention?: AttentionItem[];
+  workflow?: { kind?: string; project?: string };
+  totals?: Record<string, number>;
+  health?: unknown;
+};
+
+export type Run = {
+  run_id: number;
+  issue_identifier: string;
+  issue_title?: string;
+  issue_url?: string;
+  attempt?: number;
+  status: string;
+  error?: string | null;
+  agent_text?: string | null;
+  rule_name?: string;
+  agent_kind?: string;
+  model_name?: string;
+  started_at?: string;
+  completed_at?: string;
+  turns_completed?: number;
+  tokens?: { total_tokens?: number };
+  estimated_cost_usd?: number;
+};
+
+export type RunsResponse = {
+  runs?: Run[];
+  next_cursor?: number | null;
+};

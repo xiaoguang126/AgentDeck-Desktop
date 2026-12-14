@@ -1,0 +1,229 @@
+import type { Run, SortieState } from "../types";
+import { clock, compactNumber, duration, money, relativeTime, runStatusLabel, severityTone } from "../format";
+import { ExternalIcon } from "./Icons";
+
+type Props = {
+  state: SortieState | null;
+  runs: Run[];
+  running: boolean;
+  connError: string | null;
+  onOpenUrl: (url: string) => void;
+  onOpenDashboard: () => void;
+};
+
+export function Overview({ state, runs, running, connError, onOpenUrl, onOpenDashboard }: Props) {
+  if (!running) {
+    return (
+      <div className="empty">
+        <div className="empty-card">
+          <h2>Sortie 未运行</h2>
+          <p>点击右上角的「启动」后，这里会显示运行中的会话、重试队列和需要人工处理的事项。</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!state) {
+    return (
+      <div className="empty">
+        <div className="empty-card">
+          <h2>正在连接 sortie…</h2>
+          <p>{connError || "进程已启动，正在等待 HTTP 服务就绪。"}</p>
+        </div>
+      </div>
+    );
+  }
+
+  const counts = state.counts || {};
+  const runningList = state.running || [];
+  const retrying = state.retrying || [];
+  const attention = state.attention || [];
+  const blocked = (counts.parked || 0) + (counts.budget_exhausted || 0);
+
+  return (
+    <div>
+      <div className="stat-grid">
+        <div className="stat accent">
+          <div className="stat-label">运行中</div>
+          <div className="stat-value">{counts.running ?? runningList.length}</div>
+          <div className="stat-foot">并发 agent 会话</div>
+        </div>
+        <div className="stat">
+          <div className="stat-label">排队重试</div>
+          <div className="stat-value">{counts.retrying ?? retrying.length}</div>
+          <div className="stat-foot">等待下一次尝试</div>
+        </div>
+        <div className={`stat ${(counts.attention || 0) > 0 ? "warn" : ""}`}>
+          <div className="stat-label">需要处理</div>
+          <div className="stat-value">{counts.attention ?? attention.length}</div>
+          <div className="stat-foot">失败、升级或人工确认</div>
+        </div>
+        <div className={`stat ${blocked > 0 ? "err" : ""}`}>
+          <div className="stat-label">挂起 / 预算</div>
+          <div className="stat-value">{blocked}</div>
+          <div className="stat-foot">被预算或人工标记拦下</div>
+        </div>
+      </div>
+
+      <div className="section">
+        <div className="section-head">
+          <span className="section-title">运行中的会话</span>
+          <span className="field-hint">
+            {state.workflow?.project ? `${state.workflow.project} · ` : ""}
+            sortie {state.version || ""}
+          </span>
+        </div>
+        <div className="card">
+          {runningList.length === 0 && (
+            <div className="session-card field-hint">当前没有运行中的会话。</div>
+          )}
+          {runningList.map((session) => (
+            <div className="session-card" key={session.dispatch_id || session.issue_identifier}>
+              <div className="session-top">
+                <span className="session-ident">{session.issue_identifier}</span>
+                <span className="session-title">{session.issue_title}</span>
+                {session.issue_url && (
+                  <button
+                    className="icon-btn"
+                    title="在浏览器中打开 issue"
+                    onClick={() => onOpenUrl(session.issue_url!)}
+                  >
+                    <ExternalIcon size={13} />
+                  </button>
+                )}
+              </div>
+              <div className="session-status">
+                <span>{session.status_text_full || session.status_text || session.last_event}</span>
+                <span className="mono">turn {session.turn_count ?? 0}</span>
+                <span className="mono">{compactNumber(session.tokens?.total_tokens)} tokens</span>
+                <span className="mono">{money(session.estimated_cost_usd)}</span>
+                <span className="mono">{duration(session.started_at)}</span>
+                {session.agent_kind && <span className="mono">{session.agent_kind}</span>}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {retrying.length > 0 && (
+        <div className="section">
+          <div className="section-head">
+            <span className="section-title">重试队列</span>
+          </div>
+          <div className="card">
+            {retrying.map((entry) => (
+              <div className="session-card" key={entry.issue_identifier}>
+                <div className="session-top">
+                  <span className="session-ident">{entry.issue_identifier}</span>
+                  <span className="session-title">{entry.issue_title}</span>
+                  <span className="tag warn">第 {entry.attempt ?? 1} 次</span>
+                </div>
+                <div className="session-status">
+                  <span>{entry.status_text_full || entry.status_text || entry.error}</span>
+                  {entry.due_at && <span className="mono">约 {relativeTime(entry.due_at)}</span>}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {attention.length > 0 && (
+        <div className="section">
+          <div className="section-head">
+            <span className="section-title">需要处理</span>
+            <button className="btn sm ghost" onClick={onOpenDashboard}>
+              在完整看板中处理
+            </button>
+          </div>
+          <div className="card">
+            {attention.map((item) => {
+              const tone = severityTone(item.severity);
+              return (
+                <div className="attention-item" key={item.id}>
+                  <div className={`attention-bar ${tone === "err" ? "err" : ""}`} />
+                  <div className="attention-body">
+                    <div className="attention-title">
+                      {item.issue_identifier && <span className="session-ident">{item.issue_identifier}</span>}
+                      <span>{item.reason_text || item.kind}</span>
+                      <span className={`tag ${tone}`}>{item.severity}</span>
+                    </div>
+                    {item.why_text && <div className="attention-why">{item.why_text}</div>}
+                    <div className="attention-meta">
+                      自 {clock(item.since)}
+                      {item.issue_title ? ` · ${item.issue_title}` : ""}
+                    </div>
+                  </div>
+                  <div className="row">
+                    {item.action?.kind === "open_issue" && item.action.url && (
+                      <button
+                        className="btn sm"
+                        onClick={() => onOpenUrl(item.action!.url!)}
+                      >
+                        打开 issue
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <div className="section">
+        <div className="section-head">
+          <span className="section-title">最近完成的运行</span>
+        </div>
+        <div className="card">
+          <table className="runs">
+            <thead>
+              <tr>
+                <th>Issue</th>
+                <th>结果</th>
+                <th>Agent</th>
+                <th>用时</th>
+                <th>Token</th>
+                <th>花费</th>
+                <th>完成时间</th>
+              </tr>
+            </thead>
+            <tbody>
+              {runs.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="field-hint">
+                    还没有运行记录。
+                  </td>
+                </tr>
+              )}
+              {runs.map((run) => {
+                const status = runStatusLabel(run.status);
+                return (
+                  <tr key={run.run_id}>
+                    <td>
+                      <div className="session-ident">{run.issue_identifier}</div>
+                      <div className="field-hint" style={{ maxWidth: 280, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {run.issue_title}
+                      </div>
+                    </td>
+                    <td>
+                      <span className={`tag ${status.tone}`}>{status.text}</span>
+                      {run.attempt && run.attempt > 1 ? (
+                        <span className="field-hint"> #{run.attempt}</span>
+                      ) : null}
+                    </td>
+                    <td className="mono">{run.agent_kind || "—"}</td>
+                    <td className="mono">{duration(run.started_at, run.completed_at)}</td>
+                    <td className="mono">{compactNumber(run.tokens?.total_tokens)}</td>
+                    <td className="mono">{money(run.estimated_cost_usd)}</td>
+                    <td className="field-hint">{clock(run.completed_at)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
