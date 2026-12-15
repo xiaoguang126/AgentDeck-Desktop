@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { open } from "@tauri-apps/plugin-dialog";
 import type { AppConfig, Project } from "../types";
 import { api } from "../api";
 import { BellIcon, CloseIcon, CopyIcon } from "./Icons";
@@ -383,7 +384,29 @@ export function Settings({ config, selectedProjectId, onClose, onSaved, onToast 
                 </div>
                 <div className="field">
                   <label>WORKFLOW.md</label>
-                  <input type="text" value={project.workflow_path} readOnly />
+                  <div className="row">
+                    <input
+                      type="text"
+                      style={{ flex: 1 }}
+                      value={project.workflow_path}
+                      onChange={(e) => updateProject(project.id, { workflow_path: e.target.value })}
+                    />
+                    <button
+                      className="btn sm"
+                      onClick={async () => {
+                        const picked = await open({
+                          multiple: false,
+                          directory: false,
+                          filters: [{ name: "Workflow 文件", extensions: ["md"] }],
+                        });
+                        if (typeof picked === "string") {
+                          updateProject(project.id, { workflow_path: picked });
+                        }
+                      }}
+                    >
+                      选择
+                    </button>
+                  </div>
                 </div>
                 <label className="row" style={{ gap: 7 }}>
                   <input

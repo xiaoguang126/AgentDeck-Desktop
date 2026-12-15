@@ -32,6 +32,7 @@ export type ProjectStatus = {
   started_at: number | null;
   workflow_path: string;
   workflow_dir: string;
+  workflow_exists: boolean;
 };
 
 export type LogLine = {

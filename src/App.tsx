@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
+import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "./api";
 import type { AppConfig, LogLine, ProjectStatus, Run, EngineState } from "./types";
 import { BRAND } from "./branding";
@@ -191,6 +192,9 @@ export default function App() {
           toast(`钉钉推送失败：${event.payload.message}`, "err");
         }
       }),
+      listen<{ project_id: string; message: string }>("startup-error", (event) => {
+        toast(event.payload.message, "err");
+      }),
     ];
     return () => {
       unlisteners.forEach((pending) => pending.then((unlisten) => unlisten()));
@@ -206,6 +210,23 @@ export default function App() {
       toast(String(e), "err");
     } finally {
       setBusy(false);
+    }
+  };
+
+  const pickWorkflow = async () => {
+    if (!selectedProject) return;
+    const picked = await open({
+      multiple: false,
+      directory: false,
+      filters: [{ name: "Workflow 文件", extensions: ["md"] }],
+    });
+    if (typeof picked !== "string") return;
+    try {
+      await api.updateProject({ ...selectedProject, workflow_path: picked });
+      await loadConfig();
+      toast("已更新 WORKFLOW.md 路径", "ok");
+    } catch (e) {
+      toast(String(e), "err");
     }
   };
 
@@ -323,7 +344,12 @@ export default function App() {
                 ) : selectedAttached ? null : (
                   <button
                     className="btn primary"
-                    disabled={busy}
+                    disabled={busy || selectedStatus?.workflow_exists === false}
+                    title={
+                      selectedStatus?.workflow_exists === false
+                        ? "先选择存在的 WORKFLOW.md"
+                        : undefined
+                    }
                     onClick={() =>
                       runAction(() => api.startProject(selectedProject.id), "已启动")
                     }
@@ -344,6 +370,23 @@ export default function App() {
             </button>
           </div>
         </div>
+
+        {selectedProject && selectedStatus && !selectedStatus.workflow_exists && (
+          <div className="banner warn">
+            <div className="banner-text">
+              <strong>找不到 WORKFLOW.md</strong>
+              <span className="mono">{selectedProject.workflow_path}</span>
+            </div>
+            <div className="row" style={{ gap: 8 }}>
+              <button className="btn sm" onClick={pickWorkflow}>
+                重新选择文件
+              </button>
+              <button className="btn sm ghost" onClick={() => setShowSettings(true)}>
+                打开设置
+              </button>
+            </div>
+          </div>
+        )}
 
         {selectedProject ? (
           <>

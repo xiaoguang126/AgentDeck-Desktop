@@ -32,6 +32,7 @@ pub struct ProjectStatus {
     pub started_at: Option<i64>,
     pub workflow_path: String,
     pub workflow_dir: String,
+    pub workflow_exists: bool,
 }
 
 fn binary_candidates(configured: &str) -> Vec<PathBuf> {
@@ -295,5 +296,6 @@ pub fn status(state: &AppState, project: &Project) -> ProjectStatus {
         started_at,
         workflow_path: project.workflow_path.clone(),
         workflow_dir: config::project_dir(project).to_string_lossy().to_string(),
+        workflow_exists: std::path::Path::new(&project.workflow_path).is_file(),
     }
 }

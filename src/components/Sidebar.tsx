@@ -14,6 +14,7 @@ type Props = {
 
 function dotClass(status?: ProjectStatus): string {
   if (!status) return "dot idle";
+  if (!status.workflow_exists) return "dot err";
   if (status.running) return "dot on";
   if (status.attached) return "dot warn";
   return "dot idle";

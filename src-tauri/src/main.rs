@@ -10,7 +10,7 @@ mod supervisor;
 mod tray;
 
 use state::AppState;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 use tauri_plugin_autostart::ManagerExt as AutostartExt;
 
 fn main() {
@@ -57,6 +57,13 @@ fn main() {
                 for project in projects.into_iter().filter(|p| p.auto_start) {
                     if let Err(e) = supervisor::start(handle.clone(), &state, &project).await {
                         eprintln!("agentdeck: 自动启动 {} 失败: {e}", project.name);
+                        let _ = handle.emit(
+                            "startup-error",
+                            serde_json::json!({
+                                "project_id": project.id,
+                                "message": format!("{}：{e}", project.name),
+                            }),
+                        );
                     }
                 }
             });
