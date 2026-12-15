@@ -33,6 +33,7 @@ export function AddProject({ defaultPort, defaultToken, onClose, onCreated, onTo
   const [baseBranch, setBaseBranch] = useState("main");
   const [token, setToken] = useState(defaultToken);
   const [agentKind, setAgentKind] = useState("opencode");
+  const [model, setModel] = useState("openrouter/~deepseek/deepseek-v4-flash-latest");
   const [concurrency, setConcurrency] = useState(2);
   const [port, setPort] = useState(defaultPort);
   const [todo, setTodo] = useState(DEFAULTS.status_todo);
@@ -59,6 +60,7 @@ export function AddProject({ defaultPort, defaultToken, onClose, onCreated, onTo
     directory,
     base_branch: baseBranch.trim() || "main",
     agent_kind: agentKind,
+    model: model.trim(),
     max_concurrent: concurrency,
     port,
     status_todo: todo.trim(),
@@ -291,6 +293,20 @@ export function AddProject({ defaultPort, defaultToken, onClose, onCreated, onTo
                         value={concurrency}
                         onChange={(e) => setConcurrency(Number(e.target.value))}
                       />
+                    </div>
+                  </div>
+
+                  <div className="field">
+                    <label>模型（可选）</label>
+                    <input
+                      type="text"
+                      value={model}
+                      placeholder="留空用 agent 默认模型"
+                      onChange={(e) => setModel(e.target.value)}
+                    />
+                    <div className="field-hint">
+                      opencode 的免费模型有每小时额度，用完后会一直重试到重置。填 OpenRouter
+                      模型（如 openrouter/~deepseek/deepseek-v4-flash-latest）走你自己的额度。
                     </div>
                   </div>
 

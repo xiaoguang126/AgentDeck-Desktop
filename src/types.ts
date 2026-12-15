@@ -151,6 +151,7 @@ export type NewProjectInput = {
   directory: string;
   base_branch: string;
   agent_kind: string;
+  model: string;
   max_concurrent: number;
   port: number;
   status_todo: string;

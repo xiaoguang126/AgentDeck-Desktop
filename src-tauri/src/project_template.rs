@@ -8,6 +8,8 @@ pub struct NewProjectInput {
     pub directory: String,
     pub base_branch: String,
     pub agent_kind: String,
+    #[serde(default)]
+    pub model: String,
     pub max_concurrent: u32,
     pub port: u16,
     pub status_todo: String,
@@ -158,18 +160,25 @@ pub fn render(
         .map(|(o, r)| (o.to_string(), r.to_string()))
         .unwrap_or_else(|| (input.repo.clone(), input.repo.clone()));
 
+    let model_line = if input.model.trim().is_empty() {
+        String::new()
+    } else {
+        format!("  model: {}\n", input.model.trim())
+    };
     let agent_block = match input.agent_kind.as_str() {
         "opencode" => format!(
-            "agent:\n  kind: agent-client-protocol\n  command: opencode acp\n  max_concurrent_agents: {n}\n  max_turns: 20\n  max_cost_usd: 10\n\nagent-client-protocol:\n  permissions: approve-all\n  env:\n    OPENCODE_CONFIG_CONTENT: '{{\"share\":\"disabled\",\"compaction\":{{\"auto\":false}},\"agent\":{{\"title\":{{\"disable\":true}}}}}}'\n    OPENCODE_DISABLE_AUTOUPDATE: \"true\"\n",
-            n = input.max_concurrent
+            "agent:\n  kind: agent-client-protocol\n  command: opencode acp\n  max_concurrent_agents: {n}\n  max_turns: 20\n  max_cost_usd: 10\n\nagent-client-protocol:\n  permissions: approve-all\n{model}  env:\n    OPENCODE_CONFIG_CONTENT: '{{\"share\":\"disabled\",\"compaction\":{{\"auto\":false}},\"agent\":{{\"title\":{{\"disable\":true}}}}}}'\n    OPENCODE_DISABLE_AUTOUPDATE: \"true\"\n",
+            n = input.max_concurrent,
+            model = model_line
         ),
         "codex" => format!(
             "agent:\n  kind: codex\n  max_concurrent_agents: {n}\n  max_turns: 20\n  max_cost_usd: 10\n",
             n = input.max_concurrent
         ),
         _ => format!(
-            "agent:\n  kind: claude-code\n  max_concurrent_agents: {n}\n  max_turns: 20\n  max_cost_usd: 10\n\nclaude-code:\n  permission_mode: bypassPermissions\n",
-            n = input.max_concurrent
+            "agent:\n  kind: claude-code\n  max_concurrent_agents: {n}\n  max_turns: 20\n  max_cost_usd: 10\n\nclaude-code:\n  permission_mode: bypassPermissions\n{model}",
+            n = input.max_concurrent,
+            model = model_line
         ),
     };
 
@@ -264,6 +273,7 @@ mod tests {
             directory: "/tmp/demo".into(),
             base_branch: "main".into(),
             agent_kind: "claude-code".into(),
+            model: String::new(),
             max_concurrent: 2,
             port: 7678,
             status_todo: DEFAULT_TODO.into(),
@@ -286,7 +296,7 @@ mod tests {
         assert!(!text.contains("__"));
     }
 
-    fn validate_with_engine(input: &NewProjectInput) {
+    fn validate_with_engine(input: &NewProjectInput, label: &str) {
         let Some(binary) = crate::supervisor::resolve_engine("").ok() else {
             eprintln!("agentdeck binary not installed; skipping");
             return;
@@ -294,7 +304,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!(
             "agentdeck-wf-{}-{}",
             std::process::id(),
-            input.agent_kind
+            label
         ));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("WORKFLOW.md");
@@ -318,7 +328,7 @@ mod tests {
 
     #[test]
     fn rendered_workflow_validates_with_the_engine() {
-        validate_with_engine(&sample());
+        validate_with_engine(&sample(), "claude");
     }
 
     #[test]
@@ -329,7 +339,17 @@ mod tests {
         assert!(text.contains("kind: agent-client-protocol"));
         assert!(text.contains("command: opencode acp"));
         assert!(!text.contains("claude-code:"));
-        validate_with_engine(&input);
+        validate_with_engine(&input, "opencode-acp");
+    }
+
+    #[test]
+    fn opencode_carries_the_configured_model() {
+        let mut input = sample();
+        input.agent_kind = "opencode".into();
+        input.model = "openrouter/~deepseek/deepseek-v4-flash-latest".into();
+        let text = render(&input, "p123", "/tmp/ws", 7679);
+        assert!(text.contains("model: openrouter/~deepseek/deepseek-v4-flash-latest"));
+        validate_with_engine(&input, "opencode-model");
     }
 
     #[test]
@@ -339,6 +359,6 @@ mod tests {
         let text = render(&input, "p123", "/tmp/ws", 7679);
         assert!(text.contains("kind: codex"));
         assert!(!text.contains("claude-code:"));
-        validate_with_engine(&input);
+        validate_with_engine(&input, "codex");
     }
 }
