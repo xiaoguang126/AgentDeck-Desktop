@@ -160,11 +160,11 @@ pub async fn add_project(
     let project = Project {
         id: new_id(),
         name: if name.trim().is_empty() {
-            workflow_path
-                .split('/')
-                .next_back()
-                .unwrap_or("项目")
-                .to_string()
+            std::path::Path::new(&workflow_path)
+                .parent()
+                .and_then(|dir| dir.file_name())
+                .map(|dir| dir.to_string_lossy().to_string())
+                .unwrap_or_else(|| "项目".to_string())
         } else {
             name.trim().to_string()
         },
@@ -330,7 +330,7 @@ pub async fn create_project(
     let project = Project {
         id: project_id,
         name: if input.name.trim().is_empty() {
-            input.repo.split('/').next_back().unwrap_or("项目").to_string()
+            input.repo.clone()
         } else {
             input.name.trim().to_string()
         },

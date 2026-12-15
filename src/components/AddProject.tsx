@@ -27,7 +27,6 @@ export function AddProject({ defaultPort, onClose, onCreated, onToast }: Props) 
   const [preview, setPreview] = useState<string | null>(null);
   const [dirTouched, setDirTouched] = useState(false);
 
-  const [name, setName] = useState("");
   const [repo, setRepo] = useState("");
   const [directory, setDirectory] = useState("");
   const [baseBranch, setBaseBranch] = useState("main");
@@ -54,7 +53,7 @@ export function AddProject({ defaultPort, onClose, onCreated, onToast }: Props) 
   }, []);
 
   const input = (): NewProjectInput => ({
-    name,
+    name: "",
     repo: repo.trim(),
     directory,
     base_branch: baseBranch.trim() || "main",
@@ -72,7 +71,6 @@ export function AddProject({ defaultPort, onClose, onCreated, onToast }: Props) 
   const applyRepo = (value: string) => {
     setRepo(value);
     const repoName = value.split("/")[1]?.trim();
-    if (!name) setName(repoName || "");
     if (!dirTouched && home) {
       setDirectory(repoName ? `${home}/AgentDeck/${repoName}` : `${home}/AgentDeck`);
     }
@@ -195,25 +193,15 @@ export function AddProject({ defaultPort, onClose, onCreated, onToast }: Props) 
                     流转，跑完自动提交、推送并创建 PR。
                   </div>
 
-                  <div className="field-row">
-                    <div className="field">
-                      <label>GitHub 仓库</label>
-                      <input
-                        type="text"
-                        placeholder="owner/repo"
-                        value={repo}
-                        onChange={(e) => applyRepo(e.target.value)}
-                      />
-                    </div>
-                    <div className="field">
-                      <label>项目名（可选）</label>
-                      <input
-                        type="text"
-                        placeholder="默认取仓库名"
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                      />
-                    </div>
+                  <div className="field">
+                    <label>GitHub 仓库</label>
+                    <input
+                      type="text"
+                      placeholder="owner/repo"
+                      value={repo}
+                      onChange={(e) => applyRepo(e.target.value)}
+                    />
+                    <div className="field-hint">项目名直接用 owner/repo。</div>
                   </div>
 
                   <div className="field">
