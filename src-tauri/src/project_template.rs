@@ -19,7 +19,7 @@ pub struct NewProjectInput {
 }
 
 #[allow(dead_code)]
-pub const DEFAULT_TODO: &str = "status:to";
+pub const DEFAULT_TODO: &str = "status:todo";
 #[allow(dead_code)]
 pub const DEFAULT_DOING: &str = "status:doing";
 #[allow(dead_code)]

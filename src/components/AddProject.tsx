@@ -14,7 +14,7 @@ type Props = {
 };
 
 const DEFAULTS = {
-  status_todo: "status:to",
+  status_todo: "status:todo",
   status_doing: "status:doing",
   status_review: "status:review",
   status_done: "status:done",
