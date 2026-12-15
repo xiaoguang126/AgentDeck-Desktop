@@ -7,6 +7,9 @@ type Props = {
   runs: Run[];
   running: boolean;
   graceUntil: number;
+  statusLoaded: boolean;
+  stateLoaded: boolean;
+  runsLoaded: boolean;
   onOpenUrl: (url: string) => void;
   onOpenDashboard: () => void;
   onOpenInOpenCode: (identifier: string, sessionId?: string | null, exact?: boolean) => void;
@@ -17,10 +20,23 @@ export function Overview({
   runs,
   running,
   graceUntil,
+  statusLoaded,
+  stateLoaded,
+  runsLoaded,
   onOpenUrl,
   onOpenDashboard,
   onOpenInOpenCode,
 }: Props) {
+  if (!statusLoaded) {
+    return (
+      <div className="empty">
+        <div className="empty-card">
+          <h2>正在读取项目状态…</h2>
+        </div>
+      </div>
+    );
+  }
+
   if (!running) {
     return (
       <div className="empty">
@@ -37,11 +53,19 @@ export function Overview({
     return (
       <div className="empty">
         <div className="empty-card">
-          <h2>{starting ? "正在启动引擎…" : "正在连接引擎…"}</h2>
+          <h2>
+            {starting
+              ? "正在启动引擎…"
+              : stateLoaded
+                ? "正在连接引擎…"
+                : "正在读取运行状态…"}
+          </h2>
           <p>
             {starting
               ? "正在加载配置、打开数据库并启动 HTTP 服务，通常几秒钟。"
-              : "暂时连不上引擎，正在重试…"}
+              : stateLoaded
+                ? "暂时连不上引擎，正在重试…"
+                : "正在获取会话、重试队列和最近完成的运行。"}
           </p>
         </div>
       </div>
@@ -271,7 +295,7 @@ export function Overview({
               {runs.length === 0 && (
                 <tr>
                   <td colSpan={8} className="field-hint">
-                    还没有运行记录。
+                    {runsLoaded ? "还没有运行记录。" : "正在加载运行记录…"}
                   </td>
                 </tr>
               )}

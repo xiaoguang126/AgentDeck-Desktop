@@ -33,6 +33,9 @@ export default function App() {
   const [tab, setTab] = useState<Tab>("overview");
   const [busy, setBusy] = useState(false);
   const [graceUntil, setGraceUntil] = useState(0);
+  const [statusLoaded, setStatusLoaded] = useState(false);
+  const [stateLoaded, setStateLoaded] = useState(false);
+  const [runsLoaded, setRunsLoaded] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [showCompose, setShowCompose] = useState(false);
@@ -89,6 +92,7 @@ export default function App() {
       const next: Record<string, ProjectStatus> = {};
       for (const entry of entries) if (entry) next[entry[0]] = entry[1];
       setStatuses(next);
+      setStatusLoaded(true);
     };
     tick();
     const handle = window.setInterval(tick, 2000);
@@ -130,6 +134,7 @@ export default function App() {
         const next = await api.getState(selectedId);
         if (alive) {
           setState(next);
+          setStateLoaded(true);
           setGraceUntil(0);
         }
       } catch (e) {
@@ -155,9 +160,12 @@ export default function App() {
     const tick = async () => {
       try {
         const response = await api.getRuns(selectedId, 30);
-        if (alive) setRuns(response.runs || []);
+        if (alive) {
+          setRuns(response.runs || []);
+          setRunsLoaded(true);
+        }
       } catch {
-        /* state poll surfaces connection errors */
+        if (alive) setRunsLoaded(true);
       }
     };
     tick();
@@ -167,6 +175,13 @@ export default function App() {
       window.clearInterval(handle);
     };
   }, [selectedId, selectedActive]);
+
+  useEffect(() => {
+    setState(null);
+    setStateLoaded(false);
+    setRuns([]);
+    setRunsLoaded(false);
+  }, [selectedId]);
 
   useEffect(() => {
     if (!selectedId) {
@@ -481,6 +496,9 @@ export default function App() {
                   runs={runs}
                   running={selectedActive}
                   graceUntil={graceUntil}
+                  statusLoaded={statusLoaded}
+                  stateLoaded={stateLoaded}
+                  runsLoaded={runsLoaded}
                   onOpenUrl={(url) => runAction(() => api.openUrl(url))}
                   onOpenDashboard={openDashboard}
                   onOpenInOpenCode={openInOpenCode}
