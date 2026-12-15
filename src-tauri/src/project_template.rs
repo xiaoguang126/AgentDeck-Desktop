@@ -97,14 +97,7 @@ hooks:
     git checkout -B "agentdeck/${AGENTDECK_ISSUE_IDENTIFIER}" "origin/__BASE__"
   timeout_ms: 180000
 
-agent:
-  kind: __AGENT__
-  max_concurrent_agents: __CONCURRENCY__
-  max_turns: 20
-  max_cost_usd: 10
-
-claude-code:
-  permission_mode: bypassPermissions
+__AGENT_BLOCK__
 
 notifications:
   - kind: tracker_comment
@@ -165,13 +158,27 @@ pub fn render(
         .map(|(o, r)| (o.to_string(), r.to_string()))
         .unwrap_or_else(|| (input.repo.clone(), input.repo.clone()));
 
+    let agent_block = match input.agent_kind.as_str() {
+        "opencode" => format!(
+            "agent:\n  kind: agent-client-protocol\n  command: opencode acp\n  max_concurrent_agents: {n}\n  max_turns: 20\n  max_cost_usd: 10\n\nagent-client-protocol:\n  permissions: approve-all\n  env:\n    OPENCODE_CONFIG_CONTENT: '{{\"share\":\"disabled\",\"compaction\":{{\"auto\":false}},\"agent\":{{\"title\":{{\"disable\":true}}}}}}'\n    OPENCODE_DISABLE_AUTOUPDATE: \"true\"\n",
+            n = input.max_concurrent
+        ),
+        "codex" => format!(
+            "agent:\n  kind: codex\n  max_concurrent_agents: {n}\n  max_turns: 20\n  max_cost_usd: 10\n",
+            n = input.max_concurrent
+        ),
+        _ => format!(
+            "agent:\n  kind: claude-code\n  max_concurrent_agents: {n}\n  max_turns: 20\n  max_cost_usd: 10\n\nclaude-code:\n  permission_mode: bypassPermissions\n",
+            n = input.max_concurrent
+        ),
+    };
+
     TEMPLATE
+        .replace("__AGENT_BLOCK__", agent_block.trim_end())
         .replace("__REPO_NAME__", &repo_name)
         .replace("__OWNER__", &owner)
         .replace("__REPO__", &input.repo)
         .replace("__BASE__", &input.base_branch)
-        .replace("__AGENT__", &input.agent_kind)
-        .replace("__CONCURRENCY__", &input.max_concurrent.to_string())
         .replace("__TODO__", &input.status_todo)
         .replace("__DOING__", &input.status_doing)
         .replace("__REVIEW__", &input.status_review)
@@ -279,16 +286,19 @@ mod tests {
         assert!(!text.contains("__"));
     }
 
-    #[test]
-    fn rendered_workflow_validates_with_the_engine() {
+    fn validate_with_engine(input: &NewProjectInput) {
         let Some(binary) = crate::supervisor::resolve_engine("").ok() else {
             eprintln!("agentdeck binary not installed; skipping");
             return;
         };
-        let dir = std::env::temp_dir().join(format!("agentdeck-wf-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!(
+            "agentdeck-wf-{}-{}",
+            std::process::id(),
+            input.agent_kind
+        ));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("WORKFLOW.md");
-        std::fs::write(&path, render(&sample(), "p123", "/tmp/ws", 7679)).unwrap();
+        std::fs::write(&path, render(input, "p123", "/tmp/ws", 7679)).unwrap();
 
         let output = std::process::Command::new(binary)
             .env("AGENTDECK_GITHUB_TOKEN", "test-token")
@@ -300,8 +310,35 @@ mod tests {
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(
             output.status.success(),
-            "validate failed\nstdout: {stdout}\nstderr: {stderr}"
+            "validate failed for {}\nstdout: {stdout}\nstderr: {stderr}",
+            input.agent_kind
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rendered_workflow_validates_with_the_engine() {
+        validate_with_engine(&sample());
+    }
+
+    #[test]
+    fn opencode_uses_acp_without_retired_keys() {
+        let mut input = sample();
+        input.agent_kind = "opencode".into();
+        let text = render(&input, "p123", "/tmp/ws", 7679);
+        assert!(text.contains("kind: agent-client-protocol"));
+        assert!(text.contains("command: opencode acp"));
+        assert!(!text.contains("claude-code:"));
+        validate_with_engine(&input);
+    }
+
+    #[test]
+    fn codex_omits_the_claude_code_block() {
+        let mut input = sample();
+        input.agent_kind = "codex".into();
+        let text = render(&input, "p123", "/tmp/ws", 7679);
+        assert!(text.contains("kind: codex"));
+        assert!(!text.contains("claude-code:"));
+        validate_with_engine(&input);
     }
 }

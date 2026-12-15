@@ -108,13 +108,35 @@ pub fn config_path() -> PathBuf {
     config_dir().join("config.json")
 }
 
+/// Fill in a sibling .env for projects that predate the env_file field.
+fn normalize(cfg: &mut AppConfig) -> bool {
+    let mut changed = false;
+    for project in &mut cfg.projects {
+        if project.env_file.is_some() {
+            continue;
+        }
+        if let Some(dir) = std::path::Path::new(&project.workflow_path).parent() {
+            let env = dir.join(".env");
+            if env.is_file() {
+                project.env_file = Some(env.to_string_lossy().to_string());
+                changed = true;
+            }
+        }
+    }
+    changed
+}
+
 pub fn load() -> AppConfig {
     let path = config_path();
     if let Ok(raw) = fs::read_to_string(&path) {
-        return serde_json::from_str(&raw).unwrap_or_else(|e| {
+        let mut cfg = serde_json::from_str(&raw).unwrap_or_else(|e| {
             eprintln!("agentdeck: invalid config at {}: {e}", path.display());
             AppConfig::default()
         });
+        if normalize(&mut cfg) {
+            let _ = save(&cfg);
+        }
+        return cfg;
     }
 
     // First launch after a rename: adopt the previous config if it exists.

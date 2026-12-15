@@ -157,6 +157,12 @@ pub async fn add_project(
     let mut cfg = state.config.read().await.clone();
     ensure_unique_port(&cfg, port, None)?;
 
+    let env_file = std::path::Path::new(&workflow_path)
+        .parent()
+        .map(|dir| dir.join(".env"))
+        .filter(|env| env.is_file())
+        .map(|env| env.to_string_lossy().to_string());
+
     let project = Project {
         id: new_id(),
         name: if name.trim().is_empty() {
@@ -170,7 +176,7 @@ pub async fn add_project(
         },
         workflow_path,
         port,
-        env_file: None,
+        env_file,
         auto_start: false,
     };
     cfg.projects.push(project.clone());
@@ -206,18 +212,43 @@ fn validate_label(label: &str, field: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn read_env_file(path: &std::path::Path) -> Vec<(String, String)> {
+    let mut entries = Vec::new();
+    let Ok(raw) = std::fs::read_to_string(path) else {
+        return entries;
+    };
+    for line in raw.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some((key, value)) = line.split_once('=') {
+            let key = key.trim();
+            if key.is_empty() {
+                continue;
+            }
+            let value = value.trim().trim_matches('"').trim_matches('\'');
+            entries.push((key.to_string(), value.to_string()));
+        }
+    }
+    entries
+}
+
 async fn validate_workflow(state: &AppState, path: &std::path::Path) -> (bool, String) {
     let configured = state.config.read().await.engine_path.clone();
     let binary = match supervisor::resolve_engine(&configured) {
         Ok(binary) => binary,
         Err(e) => return (false, e),
     };
-    match tokio::process::Command::new(binary)
-        .arg("validate")
-        .arg(path)
-        .output()
-        .await
-    {
+    let dir = path.parent().unwrap_or_else(|| std::path::Path::new("."));
+    let mut cmd = tokio::process::Command::new(binary);
+    cmd.arg("validate").arg(path).current_dir(dir);
+    // validate has no --env-file flag, so mirror the project .env into the
+    // child environment; otherwise $AGENTDECK_GITHUB_TOKEN looks empty.
+    for (key, value) in read_env_file(&dir.join(".env")) {
+        cmd.env(key, value);
+    }
+    match cmd.output().await {
         Ok(output) => {
             let mut text = String::from_utf8_lossy(&output.stdout).trim().to_string();
             let err = String::from_utf8_lossy(&output.stderr).trim().to_string();
@@ -327,6 +358,7 @@ pub async fn create_project(
         );
     }
 
+    let env_path = dir.join(".env");
     let project = Project {
         id: project_id,
         name: if input.name.trim().is_empty() {
@@ -336,7 +368,9 @@ pub async fn create_project(
         },
         workflow_path: workflow_path.to_string_lossy().to_string(),
         port: input.port,
-        env_file: None,
+        env_file: env_path
+            .is_file()
+            .then(|| env_path.to_string_lossy().to_string()),
         auto_start: false,
     };
 
