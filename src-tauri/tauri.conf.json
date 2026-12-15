@@ -4,9 +4,9 @@
   "version": "0.1.0",
   "identifier": "com.xiaoguang126.agentdeck",
   "build": {
-    "beforeDevCommand": "npm run dev",
+    "beforeDevCommand": "npm run engine:bundle && npm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "npm run engine:bundle && npm run build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -28,7 +28,13 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["app", "dmg"],
+    "targets": [
+      "app",
+      "dmg"
+    ],
+    "externalBin": [
+      "binaries/agentdeck"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -40,7 +46,8 @@
     "shortDescription": "Agent progress dashboard and DingTalk notifier",
     "longDescription": "Start and stop agent workflows, watch sessions and spend, and receive DingTalk or system notifications when a task finishes, fails, or needs a human.",
     "macOS": {
-      "minimumSystemVersion": "11.0"
+      "minimumSystemVersion": "11.0",
+      "signingIdentity": "-"
     }
   },
   "plugins": {}

@@ -44,7 +44,7 @@ notifications:
 
 ## 开发
 
-需要 Node 18+、Rust stable、Xcode Command Line Tools。
+需要 Node 18+、Rust stable、Xcode Command Line Tools。构建时还需要 Go 和引擎源码（默认 `../agentdeck`），因为引擎会被打进 App。
 
 ```bash
 npm install
@@ -52,7 +52,23 @@ npm run tauri:dev      # 开发模式
 npm run tauri:build    # 产出 .app / .dmg
 ```
 
+`tauri:dev` / `tauri:build` 会先运行 `scripts/bundle-engine.sh`，把引擎编译到
+`src-tauri/binaries/agentdeck-<target-triple>`，再由 Tauri 作为 sidecar 放进
+`AgentDeck.app/Contents/MacOS/agentdeck`。所以安装包是自带的，用户不需要单独装引擎。
+
+脚本认这几个环境变量：
+
+- `AGENTDECK_REPO`：引擎源码目录，默认 `../agentdeck`
+- `AGENTDECK_BINARY`：直接用现成的引擎二进制，跳过编译
+- `AGENTDECK_UNIVERSAL=1`：同时编译 arm64 / x86_64 并用 `lipo` 合成 universal（引擎用 `CGO_ENABLED=0` 交叉编译；需要先 `rustup target add x86_64-apple-darwin`）
+
+```bash
+npm run tauri:build:universal   # 同时支持 Apple Silicon 和 Intel
+```
+
 产物在 `src-tauri/target/release/bundle/`。
+
+构建时会对 App 和内置引擎做 **ad-hoc 签名**（`signingIdentity: "-"`）。这不代表 Apple 认证，只保证嵌套的引擎和主程序签名一致，避免 Gatekeeper 报“已损坏”；首次打开仍会提示“无法验证开发者”，在 系统设置 → 隐私与安全性 里点“仍要打开”即可。
 
 ## 改品牌
 
@@ -70,7 +86,7 @@ npm run tauri:build    # 产出 .app / .dmg
 
 - 项目列表（WORKFLOW.md 路径、端口、.env、是否自动启动）
 - 钉钉 Webhook、加签密钥、@ 手机号、订阅的事件
-- 本地转发端口、系统通知开关、开机自启、引擎路径
+- 本地转发端口、系统通知开关、开机自启、引擎路径（留空用 App 内置引擎；填了但文件不存在会直接报错，不会静默回退）
 
 ## 结构
 
@@ -86,11 +102,13 @@ src-tauri/src/
   engine_api.rs        读取 /api/v1/state 和 /api/v1/runs
   commands.rs          Tauri IPC 命令
   tray.rs              菜单栏图标和菜单
+scripts/
+  bundle-engine.sh     编译引擎并放到 src-tauri/binaries，供 Tauri 打包
 ```
 
 ## 说明
 
-- 底层调度器是 AgentDeck 引擎（[xiaoguang126/agentdeck](https://github.com/xiaoguang126/agentdeck)，基于 Apache-2.0 的 sortie fork）。本应用只调用它的 HTTP API 和 webhook，不修改引擎代码。
+- 底层调度器是 AgentDeck 引擎（[xiaoguang126/agentdeck](https://github.com/xiaoguang126/agentdeck)，基于 Apache-2.0 的 sortie fork），随 App 一起打包在 `Contents/MacOS/agentdeck`。本应用只调用它的 HTTP API 和 webhook，不修改引擎代码；设置里填了引擎路径时会优先用那个版本。
 - 钉钉只负责「发消息」，不负责重试；引擎发送失败本身也不重试，桌面版会把失败写进项目日志。
 - 桌面版退出时会向它启动的引擎进程发送 SIGTERM；手动在终端里跑的实例不受影响。
 - 看板窗口直接加载 `http://127.0.0.1:<port>/ui/`。

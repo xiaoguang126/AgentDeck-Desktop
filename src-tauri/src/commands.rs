@@ -16,6 +16,7 @@ pub struct EngineInfo {
     pub found: bool,
     pub path: String,
     pub version: String,
+    pub bundled: bool,
     pub error: Option<String>,
 }
 
@@ -134,6 +135,7 @@ pub async fn detect_engine(state: State<'_, AppState>) -> Result<EngineInfo, Str
                 .unwrap_or_default();
             Ok(EngineInfo {
                 found: true,
+                bundled: supervisor::is_bundled(&path),
                 path: path.to_string_lossy().to_string(),
                 version,
                 error: None,
@@ -141,6 +143,7 @@ pub async fn detect_engine(state: State<'_, AppState>) -> Result<EngineInfo, Str
         }
         Err(e) => Ok(EngineInfo {
             found: false,
+            bundled: false,
             path: String::new(),
             version: String::new(),
             error: Some(e),

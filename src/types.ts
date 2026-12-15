@@ -46,6 +46,7 @@ export type EngineInfo = {
   found: boolean;
   path: string;
   version: string;
+  bundled: boolean;
   error: string | null;
 };
 

@@ -216,7 +216,11 @@ export function Settings({ config, selectedProjectId, onClose, onSaved, onToast 
                   onClick={async () => {
                     const info = await api.detectEngine();
                     if (info.found) {
-                      onToast(`已找到引擎${info.version ? `（${info.version}）` : ""}`, "ok");
+                      const source = info.bundled ? "内置" : "系统";
+                      onToast(
+                        `已找到${source}引擎${info.version ? `（${info.version}）` : ""}`,
+                        "ok",
+                      );
                     } else {
                       onToast(info.error || "未找到引擎", "err");
                     }
@@ -226,7 +230,8 @@ export function Settings({ config, selectedProjectId, onClose, onSaved, onToast 
                 </button>
               </div>
               <div className="field-hint">
-                一般留空即可，会依次在 ~/.local/bin、/opt/homebrew/bin 等常见位置查找。
+                留空时使用 App 内置的引擎；填写后会优先使用指定路径，找不到时再依次在
+                ~/.local/bin、/opt/homebrew/bin 等常见位置查找。
               </div>
             </div>
 

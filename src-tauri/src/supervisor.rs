@@ -62,19 +62,102 @@ pub fn resolve_binary(name: &str) -> Option<PathBuf> {
     binary_candidates(name).into_iter().find(|path| path.is_file())
 }
 
-pub fn resolve_engine(configured: &str) -> Result<PathBuf, String> {
-    let name = if configured.trim().is_empty() {
-        ENGINE_BINARY
-    } else {
-        configured.trim()
+/// Engine binaries shipped inside the app bundle (`bundle.externalBin` in
+/// tauri.conf.json). The bundler drops the sidecar next to the main executable,
+/// so `AgentDeck.app/Contents/MacOS/agentdeck` sits beside `agentdeck-desktop`.
+fn sidecar_candidates() -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let Ok(exe) = std::env::current_exe() else {
+        return out;
     };
-    for candidate in binary_candidates(name) {
-        if candidate.is_file() {
-            return Ok(candidate);
+    let Some(dir) = exe.parent() else {
+        return out;
+    };
+    out.push(dir.join(ENGINE_BINARY));
+    out.push(dir.join("..").join("Resources").join(ENGINE_BINARY));
+    out.push(
+        dir.join("..")
+            .join("Resources")
+            .join("binaries")
+            .join(ENGINE_BINARY),
+    );
+    // `tauri dev` runs the app from src-tauri/target/debug without bundling, so
+    // fall back to the staged sidecar in src-tauri/binaries.
+    if cfg!(debug_assertions) {
+        let staged = dir.join("..").join("..").join("binaries");
+        let prefix = format!("{ENGINE_BINARY}-");
+        let mut staged_bins: Vec<PathBuf> = Vec::new();
+        if let Ok(entries) = std::fs::read_dir(&staged) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_file()
+                    && path
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .is_some_and(|name| name.starts_with(&prefix))
+                {
+                    staged_bins.push(path);
+                }
+            }
         }
+        // Several architectures can be staged side by side; prefer this host's.
+        let host_prefix = format!("{prefix}{}", std::env::consts::ARCH);
+        staged_bins.sort_by_key(|path| {
+            let name = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or_default();
+            if name.starts_with(&host_prefix) {
+                0
+            } else if name.contains("universal") {
+                1
+            } else {
+                2
+            }
+        });
+        out.extend(staged_bins);
+    }
+    out
+}
+
+/// Path of the engine shipped with the app, when one is present.
+pub fn bundled_engine() -> Option<PathBuf> {
+    sidecar_candidates().into_iter().find(|path| path.is_file())
+}
+
+/// Whether this engine binary came from the app bundle rather than a separate
+/// install.
+pub fn is_bundled(path: &std::path::Path) -> bool {
+    bundled_engine().is_some_and(|bundled| bundled == path)
+}
+
+/// Resolve the engine binary. A path configured in settings wins so users can
+/// point the app at a newer engine; otherwise the bundled sidecar is used, and
+/// only then do we look at well-known install locations.
+pub fn resolve_engine(configured: &str) -> Result<PathBuf, String> {
+    let configured = configured.trim();
+    if !configured.is_empty() {
+        if let Some(path) = binary_candidates(configured)
+            .into_iter()
+            .find(|path| path.is_file())
+        {
+            return Ok(path);
+        }
+        return Err(format!(
+            "设置里指定的引擎不存在：{configured}。请修正路径，或留空使用内置引擎。"
+        ));
+    }
+    if let Some(path) = bundled_engine() {
+        return Ok(path);
+    }
+    if let Some(path) = binary_candidates(ENGINE_BINARY)
+        .into_iter()
+        .find(|path| path.is_file())
+    {
+        return Ok(path);
     }
     Err(format!(
-        "找不到引擎可执行文件（尝试过 {name} 及常见安装路径）。请先安装引擎，或在设置里填写完整路径。"
+        "找不到引擎可执行文件（内置引擎缺失，也没有在 {ENGINE_BINARY} 的常见安装路径里找到）。请在设置里填写完整路径。"
     ))
 }
 
