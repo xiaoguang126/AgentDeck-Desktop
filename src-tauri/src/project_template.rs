@@ -96,10 +96,29 @@ hooks:
     chmod +x .agentdeck/create-pr.sh
   before_run: |
     git fetch --depth 1 origin "+refs/heads/__BASE__:refs/remotes/origin/__BASE__"
-    git checkout -B "agentdeck/${AGENTDECK_ISSUE_IDENTIFIER}" "origin/__BASE__"
+    branch="agentdeck/${AGENTDECK_ISSUE_IDENTIFIER}"
+    if git fetch --depth 1 origin "+refs/heads/$branch:refs/remotes/origin/$branch" 2>/dev/null; then
+      git checkout -B "$branch" "origin/$branch"
+    else
+      git checkout -B "$branch" "origin/__BASE__"
+    fi
   timeout_ms: 180000
 
 __AGENT_BLOCK__
+
+reactions:
+  review_comments:
+    provider: github
+    escalation: label
+    escalation_label: "status:blocked"
+    poll_interval_ms: 120000
+    debounce_ms: 60000
+    max_continuation_turns: 3
+  label_commands:
+    provider: github
+    review_label: "agentdeck:review"
+    fix_label: "agentdeck:fix"
+    poll_interval_ms: 60000
 
 notifications:
   - kind: tracker_comment
@@ -225,6 +244,9 @@ pub async fn ensure_labels(
         (&input.status_doing, "处理中"),
         (&input.status_review, "待评审"),
         (&input.status_done, "已完成"),
+        (&"status:blocked".to_string(), "需要人工"),
+        (&"agentdeck:fix".to_string(), "触发修复"),
+        (&"agentdeck:review".to_string(), "触发评审"),
     ];
 
     for (label, description) in labels {
