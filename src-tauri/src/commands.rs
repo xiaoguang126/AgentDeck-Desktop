@@ -1,10 +1,13 @@
 use crate::config::{self, AppConfig, Project};
 use crate::dingtalk;
+use crate::issues;
 use crate::relay;
 use crate::engine_api;
 use crate::project_template::{self, NewProjectInput};
+use crate::workflow_edit::WorkflowSettings;
 use crate::state::AppState;
 use crate::supervisor::{self, LogLine, ProjectStatus};
+use crate::workflow_meta;
 use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
@@ -172,6 +175,7 @@ pub async fn add_project(
         .filter(|env| env.is_file())
         .map(|env| env.to_string_lossy().to_string());
 
+    let meta = workflow_meta::read(std::path::Path::new(&workflow_path));
     let project = Project {
         id: new_id(),
         name: if name.trim().is_empty() {
@@ -187,6 +191,8 @@ pub async fn add_project(
         port,
         env_file,
         auto_start: false,
+        repo: meta.repo.unwrap_or_default(),
+        base_branch: meta.base_branch.unwrap_or_default(),
     };
     cfg.projects.push(project.clone());
     config::save(&cfg)?;
@@ -407,6 +413,8 @@ pub async fn create_project(
             .is_file()
             .then(|| env_path.to_string_lossy().to_string()),
         auto_start: false,
+        repo: input.repo.trim().to_string(),
+        base_branch: input.base_branch.trim().to_string(),
     };
 
     cfg.projects.push(project.clone());
@@ -560,6 +568,44 @@ pub async fn write_project_model(
 }
 
 #[tauri::command]
+pub async fn read_workflow_settings(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<WorkflowSettings, String> {
+    let project = project_by_id(&state, &project_id).await?;
+    Ok(crate::workflow_edit::read_settings(std::path::Path::new(
+        &project.workflow_path,
+    )))
+}
+
+#[tauri::command]
+pub async fn write_workflow_settings(
+    state: State<'_, AppState>,
+    project_id: String,
+    settings: WorkflowSettings,
+) -> Result<String, String> {
+    let project = project_by_id(&state, &project_id).await?;
+    let path = std::path::PathBuf::from(&project.workflow_path);
+    if !path.is_file() {
+        return Err(format!("找不到文件：{}", project.workflow_path));
+    }
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("读取 WORKFLOW.md 失败：{e}"))?;
+    let updated = crate::workflow_edit::apply_settings(&text, &settings);
+
+    // Validate a sibling temp file first so an invalid edit never replaces the
+    // workflow the engine is using.
+    let temp = path.with_file_name("WORKFLOW.md.agentdeck.tmp");
+    std::fs::write(&temp, updated).map_err(|e| format!("写入临时文件失败：{e}"))?;
+    let (valid, validation) = validate_workflow(&state, &temp).await;
+    if !valid {
+        let _ = std::fs::remove_file(&temp);
+        return Err(format!("校验没通过，未保存：\n{validation}"));
+    }
+    std::fs::rename(&temp, &path).map_err(|e| format!("替换 WORKFLOW.md 失败：{e}"))?;
+    Ok(validation)
+}
+
+#[tauri::command]
 pub async fn get_status(
     state: State<'_, AppState>,
     project_id: String,
@@ -678,4 +724,48 @@ pub async fn set_autostart(app: AppHandle, enabled: bool) -> Result<(), String> 
     } else {
         manager.disable().map_err(|e| e.to_string())
     }
+}
+
+#[tauri::command]
+pub async fn draft_issue(
+    state: State<'_, AppState>,
+    project_id: String,
+    text: String,
+    kind: String,
+) -> Result<issues::IssueDraft, String> {
+    if text.trim().is_empty() {
+        return Err("先写点内容".to_string());
+    }
+    let project = project_by_id(&state, &project_id).await?;
+    Ok(issues::draft(&project, &text, &kind).await)
+}
+
+#[tauri::command]
+pub async fn create_issue(
+    state: State<'_, AppState>,
+    project_id: String,
+    title: String,
+    body: String,
+    kind: String,
+    image_paths: Vec<String>,
+) -> Result<issues::CreatedIssue, String> {
+    let project = project_by_id(&state, &project_id).await?;
+    let cfg = state.config.read().await.clone();
+    let token = issues::token_for(&project, &cfg.github_token)?;
+    let repo = issues::repo_for(&project)?;
+    let base = issues::base_branch_for(&project);
+    let todo = issues::todo_label_for(&project);
+    issues::create(
+        &token,
+        &repo,
+        &base,
+        &todo,
+        issues::NewIssue {
+            title: &title,
+            body: &body,
+            kind: &kind,
+            images: &image_paths,
+        },
+    )
+    .await
 }

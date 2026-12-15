@@ -1,5 +1,233 @@
+use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct WorkflowSettings {
+    /// polling.interval_ms
+    pub poll_interval_ms: Option<u64>,
+    /// reactions.review_comments.poll_interval_ms
+    pub review_poll_interval_ms: Option<u64>,
+    /// reactions.label_commands.poll_interval_ms
+    pub label_poll_interval_ms: Option<u64>,
+    /// reactions.review_comments.debounce_ms
+    pub debounce_ms: Option<u64>,
+    /// reactions.review_comments.max_continuation_turns
+    pub max_continuation_turns: Option<u32>,
+    /// agent.max_concurrent_agents
+    pub max_concurrent_agents: Option<u32>,
+    /// agent.max_daily_cost_usd; 0 or absent means unlimited
+    pub max_daily_cost_usd: Option<f64>,
+}
+
+fn indent_of(line: &str) -> usize {
+    line.len() - line.trim_start().len()
+}
+
+fn block_bounds(
+    lines: &[String],
+    start: usize,
+    end: usize,
+    depth: usize,
+    name: &str,
+) -> Option<(usize, usize)> {
+    let header = format!("{}{}:", "  ".repeat(depth), name);
+    let index = (start..end).find(|&i| lines[i].trim_end() == header)?;
+    let mut block_end = index + 1;
+    while block_end < end {
+        let line = &lines[block_end];
+        if !line.trim().is_empty() && indent_of(line) <= depth * 2 {
+            break;
+        }
+        block_end += 1;
+    }
+    Some((index, block_end))
+}
+
+/// Find or create the block path and return the range of its body.
+fn ensure_block(lines: &mut Vec<String>, path: &[&str]) -> Option<(usize, usize)> {
+    let (start, mut end) = front_matter(lines)?;
+    let mut depth = 0usize;
+    let mut range_start = start + 1;
+    for name in path {
+        match block_bounds(lines, range_start, end, depth, name) {
+            Some((header, block_end)) => {
+                range_start = header + 1;
+                end = block_end;
+                depth += 1;
+            }
+            None => {
+                let indent = "  ".repeat(depth);
+                let insert_at = end;
+                lines.insert(insert_at, format!("{indent}{name}:"));
+                end += 1;
+                range_start = insert_at + 1;
+                depth += 1;
+            }
+        }
+    }
+    Some((range_start, end))
+}
+
+fn get_key(lines: &[String], blocks: &[&str], key: &str) -> Option<String> {
+    let (start, end) = front_matter(lines)?;
+    let mut depth = 0usize;
+    let mut range_start = start + 1;
+    let mut range_end = end;
+    for name in blocks {
+        let (header, block_end) = block_bounds(lines, range_start, range_end, depth, name)?;
+        range_start = header + 1;
+        range_end = block_end;
+        depth += 1;
+    }
+    let indent = "  ".repeat(blocks.len());
+    let prefix = format!("{indent}{key}:");
+    for line in &lines[range_start..range_end] {
+        if line.starts_with(&prefix) {
+            return Some(
+                line[prefix.len()..]
+                    .trim()
+                    .trim_matches('"')
+                    .trim_matches('\'')
+                    .to_string(),
+            );
+        }
+    }
+    None
+}
+
+fn set_key(lines: &mut Vec<String>, blocks: &[&str], key: &str, value: &str) {
+    let Some((range_start, range_end)) = ensure_block(lines, blocks) else {
+        return;
+    };
+    let indent = "  ".repeat(blocks.len());
+    let prefix = format!("{indent}{key}:");
+    for index in range_start..range_end {
+        if lines[index].starts_with(&prefix) {
+            lines[index] = format!("{indent}{key}: {value}");
+            return;
+        }
+    }
+    lines.insert(range_end, format!("{indent}{key}: {value}"));
+}
+
+fn remove_key(lines: &mut Vec<String>, blocks: &[&str], key: &str) {
+    let Some((start, end)) = front_matter(lines) else {
+        return;
+    };
+    let mut depth = 0usize;
+    let mut range_start = start + 1;
+    let mut range_end = end;
+    for name in blocks {
+        let Some((header, block_end)) = block_bounds(lines, range_start, range_end, depth, name) else {
+            return;
+        };
+        range_start = header + 1;
+        range_end = block_end;
+        depth += 1;
+    }
+    let indent = "  ".repeat(blocks.len());
+    let prefix = format!("{indent}{key}:");
+    if let Some(index) = (range_start..range_end).find(|&i| lines[i].starts_with(&prefix)) {
+        lines.remove(index);
+    }
+}
+
+fn parse_u64(value: &str) -> Option<u64> {
+    value.trim().parse().ok()
+}
+
+pub fn read_settings(path: &Path) -> WorkflowSettings {
+    let Ok(text) = fs::read_to_string(path) else {
+        return WorkflowSettings::default();
+    };
+    let lines: Vec<String> = text.lines().map(str::to_string).collect();
+    WorkflowSettings {
+        poll_interval_ms: get_key(&lines, &["polling"], "interval_ms").and_then(|v| parse_u64(&v)),
+        review_poll_interval_ms: get_key(
+            &lines,
+            &["reactions", "review_comments"],
+            "poll_interval_ms",
+        )
+        .and_then(|v| parse_u64(&v)),
+        label_poll_interval_ms: get_key(
+            &lines,
+            &["reactions", "label_commands"],
+            "poll_interval_ms",
+        )
+        .and_then(|v| parse_u64(&v)),
+        debounce_ms: get_key(&lines, &["reactions", "review_comments"], "debounce_ms")
+            .and_then(|v| parse_u64(&v)),
+        max_continuation_turns: get_key(
+            &lines,
+            &["reactions", "review_comments"],
+            "max_continuation_turns",
+        )
+        .and_then(|v| v.parse().ok()),
+        max_concurrent_agents: get_key(&lines, &["agent"], "max_concurrent_agents")
+            .and_then(|v| v.parse().ok()),
+        max_daily_cost_usd: get_key(&lines, &["agent"], "max_daily_cost_usd")
+            .and_then(|v| v.parse().ok()),
+    }
+}
+
+/// Apply the settings to the workflow text and return the new content.
+pub fn apply_settings(text: &str, settings: &WorkflowSettings) -> String {
+    let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
+    if let Some(value) = settings.poll_interval_ms {
+        set_key(&mut lines, &["polling"], "interval_ms", &value.to_string());
+    }
+    if let Some(value) = settings.review_poll_interval_ms {
+        set_key(
+            &mut lines,
+            &["reactions", "review_comments"],
+            "poll_interval_ms",
+            &value.to_string(),
+        );
+    }
+    if let Some(value) = settings.label_poll_interval_ms {
+        set_key(
+            &mut lines,
+            &["reactions", "label_commands"],
+            "poll_interval_ms",
+            &value.to_string(),
+        );
+    }
+    if let Some(value) = settings.debounce_ms {
+        set_key(
+            &mut lines,
+            &["reactions", "review_comments"],
+            "debounce_ms",
+            &value.to_string(),
+        );
+    }
+    if let Some(value) = settings.max_continuation_turns {
+        set_key(
+            &mut lines,
+            &["reactions", "review_comments"],
+            "max_continuation_turns",
+            &value.to_string(),
+        );
+    }
+    if let Some(value) = settings.max_concurrent_agents {
+        set_key(
+            &mut lines,
+            &["agent"],
+            "max_concurrent_agents",
+            &value.to_string(),
+        );
+    }
+    match settings.max_daily_cost_usd {
+        Some(value) if value > 0.0 => set_key(
+            &mut lines,
+            &["agent"],
+            "max_daily_cost_usd",
+            &format!("{value}"),
+        ),
+        _ => remove_key(&mut lines, &["agent"], "max_daily_cost_usd"),
+    }
+    lines.join("\n") + "\n"
+}
 
 /// Agent kinds that carry a settings block with a model key.
 const BLOCKS: [&str; 3] = ["agent-client-protocol", "claude-code", "codex"];
@@ -218,6 +446,60 @@ mod tests {
             read_model(file.path()).as_deref(),
             Some("openrouter/deepseek/deepseek-v4.1-flash-1017")
         );
+    }
+
+    fn settings_sample() -> String {
+        "---\n# keep me\npolling:\n  interval_ms: 30000\nagent:\n  kind: agent-client-protocol\n  max_concurrent_agents: 2\nreactions:\n  review_comments:\n    provider: github\n    poll_interval_ms: 120000\n    debounce_ms: 60000\n    max_continuation_turns: 3\n  label_commands:\n    provider: github\n    poll_interval_ms: 60000\n---\nprompt\n".to_string()
+    }
+
+    #[test]
+    fn reads_workflow_settings() {
+        let file = tempfile_path::TempPath::new(&settings_sample());
+        let settings = read_settings(file.path());
+        assert_eq!(settings.poll_interval_ms, Some(30000));
+        assert_eq!(settings.review_poll_interval_ms, Some(120000));
+        assert_eq!(settings.label_poll_interval_ms, Some(60000));
+        assert_eq!(settings.debounce_ms, Some(60000));
+        assert_eq!(settings.max_continuation_turns, Some(3));
+        assert_eq!(settings.max_concurrent_agents, Some(2));
+        assert_eq!(settings.max_daily_cost_usd, None);
+    }
+
+    #[test]
+    fn applies_workflow_settings_and_keeps_comments() {
+        let text = settings_sample();
+        let settings = WorkflowSettings {
+            poll_interval_ms: Some(60000),
+            review_poll_interval_ms: Some(180000),
+            label_poll_interval_ms: Some(90000),
+            debounce_ms: Some(30000),
+            max_continuation_turns: Some(5),
+            max_concurrent_agents: Some(4),
+            max_daily_cost_usd: Some(25.5),
+        };
+        let updated = apply_settings(&text, &settings);
+        assert!(updated.contains("# keep me"));
+        assert!(updated.contains("interval_ms: 60000"));
+        assert!(updated.contains("poll_interval_ms: 180000"));
+        assert!(updated.contains("poll_interval_ms: 90000"));
+        assert!(updated.contains("debounce_ms: 30000"));
+        assert!(updated.contains("max_continuation_turns: 5"));
+        assert!(updated.contains("max_concurrent_agents: 4"));
+        assert!(updated.contains("max_daily_cost_usd: 25.5"));
+        assert!(updated.contains("prompt"));
+    }
+
+    #[test]
+    fn creates_missing_blocks() {
+        let text = "---\nagent:\n  kind: agent-client-protocol\n---\nprompt\n";
+        let settings = WorkflowSettings {
+            poll_interval_ms: Some(45000),
+            review_poll_interval_ms: Some(120000),
+            ..Default::default()
+        };
+        let updated = apply_settings(text, &settings);
+        assert!(updated.contains("polling:\n  interval_ms: 45000"));
+        assert!(updated.contains("reactions:\n  review_comments:\n    poll_interval_ms: 120000"));
     }
 
     #[test]

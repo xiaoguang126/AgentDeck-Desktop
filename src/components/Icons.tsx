@@ -99,3 +99,10 @@ export const BellIcon = ({ size }: IconProps) => (
     <path d="M10.3 21a2 2 0 0 0 3.4 0" />
   </svg>
 );
+
+export const IdeaIcon = ({ size }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M12 3l1.9 4.9L18.8 9.8l-4.9 1.9L12 16.6l-1.9-4.9L5.2 9.8l4.9-1.9z" />
+    <path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" />
+  </svg>
+);

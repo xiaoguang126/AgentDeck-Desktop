@@ -9,6 +9,7 @@ import { Overview } from "./components/Overview";
 import { Logs } from "./components/Logs";
 import { Settings } from "./components/Settings";
 import { AddProject } from "./components/AddProject";
+import { IssueComposer } from "./components/IssueComposer";
 import {
   CloseIcon,
   DashboardIcon,
@@ -34,6 +35,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
+  const [showCompose, setShowCompose] = useState(false);
   const [pendingRemove, setPendingRemove] = useState<{ id: string; name: string } | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -303,6 +305,7 @@ export default function App() {
         onAdd={() => setShowAdd(true)}
         onSettings={() => setShowSettings(true)}
         onOpenDashboard={openDashboard}
+        onCompose={() => setShowCompose(true)}
       />
 
       <main className="main">
@@ -468,6 +471,9 @@ export default function App() {
         <Settings
           config={config}
           selectedProjectId={selectedId}
+          runningIds={config.projects
+            .filter((project) => statuses[project.id]?.running)
+            .map((project) => project.id)}
           onClose={() => setShowSettings(false)}
           onSaved={saveConfig}
           onToast={toast}
@@ -518,6 +524,20 @@ export default function App() {
             toast(`已添加「${project.name}」`, "ok");
           }}
           onToast={toast}
+        />
+      )}
+
+      {showCompose && (
+        <IssueComposer
+          projects={config.projects}
+          defaultProjectId={selectedId}
+          onClose={() => setShowCompose(false)}
+          onToast={toast}
+          onCreated={(issue) => {
+            setShowCompose(false);
+            toast(`已创建 issue #${issue.number}`, "ok");
+            if (issue.url) api.openUrl(issue.url).catch(() => undefined);
+          }}
         />
       )}
 

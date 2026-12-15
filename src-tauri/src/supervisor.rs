@@ -162,7 +162,7 @@ pub fn resolve_engine(configured: &str) -> Result<PathBuf, String> {
 }
 
 /// GUI-launched apps get a minimal PATH; make sure agent CLIs are reachable.
-fn child_path() -> String {
+pub(crate) fn child_path() -> String {
     let mut parts: Vec<String> = Vec::new();
     for extra in [
         "/opt/homebrew/bin",

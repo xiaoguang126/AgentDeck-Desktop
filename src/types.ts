@@ -5,6 +5,8 @@ export type Project = {
   port: number;
   env_file: string | null;
   auto_start: boolean;
+  repo: string;
+  base_branch: string;
 };
 
 export type DingTalkConfig = {
@@ -173,4 +175,30 @@ export type CreateProjectResult = {
 export type ModelsInfo = {
   models: string[];
   error: string | null;
+};
+
+export type IssueKind = "bug" | "requirement" | "idea";
+
+export type IssueDraft = {
+  kind: IssueKind;
+  title: string;
+  body: string;
+  questions: string[];
+  source: "agent" | "fallback" | string;
+};
+
+export type CreatedIssue = {
+  number: number;
+  url: string;
+  warnings: string[];
+};
+
+export type WorkflowSettings = {
+  poll_interval_ms: number | null;
+  review_poll_interval_ms: number | null;
+  label_poll_interval_ms: number | null;
+  debounce_ms: number | null;
+  max_continuation_turns: number | null;
+  max_concurrent_agents: number | null;
+  max_daily_cost_usd: number | null;
 };

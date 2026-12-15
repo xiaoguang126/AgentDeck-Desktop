@@ -38,6 +38,13 @@ pub struct Project {
     pub env_file: Option<String>,
     #[serde(default = "default_true")]
     pub auto_start: bool,
+    /// `owner/repo` the workflow polls; filled from WORKFLOW.md on load when
+    /// a project predates this field.
+    #[serde(default)]
+    pub repo: String,
+    /// Branch the agent works from and the assets branch is cut from.
+    #[serde(default)]
+    pub base_branch: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -112,10 +119,26 @@ pub fn config_path() -> PathBuf {
     config_dir().join("config.json")
 }
 
-/// Fill in a sibling .env for projects that predate the env_file field.
+/// Fill in a sibling .env and the repository coordinates for projects that
+/// predate those fields.
 fn normalize(cfg: &mut AppConfig) -> bool {
     let mut changed = false;
     for project in &mut cfg.projects {
+        if project.repo.trim().is_empty() || project.base_branch.trim().is_empty() {
+            let meta = crate::workflow_meta::read(std::path::Path::new(&project.workflow_path));
+            if project.repo.trim().is_empty() {
+                if let Some(repo) = meta.repo {
+                    project.repo = repo;
+                    changed = true;
+                }
+            }
+            if project.base_branch.trim().is_empty() {
+                if let Some(branch) = meta.base_branch {
+                    project.base_branch = branch;
+                    changed = true;
+                }
+            }
+        }
         if project.env_file.is_some() {
             continue;
         }

@@ -2,12 +2,15 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   AppConfig,
   CreateProjectResult,
+  CreatedIssue,
+  IssueDraft,
   LogLine,
   ModelsInfo,
   NewProjectInput,
   Project,
   ProjectStatus,
   RunsResponse,
+  WorkflowSettings,
   EngineInfo,
   EngineState,
 } from "./types";
@@ -23,6 +26,10 @@ export const api = {
   previewProject: (input: NewProjectInput) =>
     invoke<string>("preview_project", { input }),
   listModels: () => invoke<ModelsInfo>("list_models"),
+  readWorkflowSettings: (projectId: string) =>
+    invoke<WorkflowSettings>("read_workflow_settings", { projectId }),
+  writeWorkflowSettings: (projectId: string, settings: WorkflowSettings) =>
+    invoke<string>("write_workflow_settings", { projectId, settings }),
   readProjectModel: (projectId: string) =>
     invoke<string>("read_project_model", { projectId }),
   writeProjectModel: (projectId: string, model: string) =>
@@ -43,4 +50,20 @@ export const api = {
   testDingTalk: () => invoke<string>("test_dingtalk"),
   relayInfo: () => invoke<{ port: number; running: boolean }>("relay_info"),
   setAutostart: (enabled: boolean) => invoke<void>("set_autostart", { enabled }),
+  draftIssue: (projectId: string, text: string, kind: string) =>
+    invoke<IssueDraft>("draft_issue", { projectId, text, kind }),
+  createIssue: (
+    projectId: string,
+    title: string,
+    body: string,
+    kind: string,
+    imagePaths: string[],
+  ) =>
+    invoke<CreatedIssue>("create_issue", {
+      projectId,
+      title,
+      body,
+      kind,
+      imagePaths,
+    }),
 };

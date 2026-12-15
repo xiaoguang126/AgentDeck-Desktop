@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import type { AppConfig, Project } from "../types";
+import type { AppConfig, Project, WorkflowSettings } from "../types";
 import { api } from "../api";
 import { BellIcon, CloseIcon, CopyIcon } from "./Icons";
 import { ModelSelect } from "./ModelSelect";
@@ -9,6 +9,7 @@ import { BRAND } from "../branding";
 type Props = {
   config: AppConfig;
   selectedProjectId: string | null;
+  runningIds: string[];
   onClose: () => void;
   onSaved: (config: AppConfig) => Promise<boolean>;
   onToast: (text: string, kind?: "ok" | "err") => void;
@@ -26,7 +27,14 @@ const EVENT_OPTIONS: { value: string; label: string }[] = [
   { value: "agent.message", label: "Agent 主动消息" },
 ];
 
-export function Settings({ config, selectedProjectId, onClose, onSaved, onToast }: Props) {
+export function Settings({
+  config,
+  selectedProjectId,
+  runningIds,
+  onClose,
+  onSaved,
+  onToast,
+}: Props) {
   const [draft, setDraft] = useState<AppConfig>(() => structuredClone(config));
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -36,6 +44,8 @@ export function Settings({ config, selectedProjectId, onClose, onSaved, onToast 
   const [modelsError, setModelsError] = useState<string | null>(null);
   const [models, setModels] = useState<Record<string, string>>({});
   const [initialModels, setInitialModels] = useState<Record<string, string>>({});
+  const [settings, setSettings] = useState<Record<string, WorkflowSettings>>({});
+  const [initialSettings, setInitialSettings] = useState<Record<string, WorkflowSettings>>({});
 
   useEffect(() => {
     api
@@ -59,17 +69,24 @@ export function Settings({ config, selectedProjectId, onClose, onSaved, onToast 
     (async () => {
       const entries = await Promise.all(
         config.projects.map(async (project) => {
-          try {
-            return [project.id, await api.readProjectModel(project.id)] as const;
-          } catch {
-            return [project.id, ""] as const;
-          }
+          const [model, projectSettings] = await Promise.all([
+            api.readProjectModel(project.id).catch(() => ""),
+            api.readWorkflowSettings(project.id).catch(() => null),
+          ]);
+          return [project.id, model, projectSettings] as const;
         }),
       );
       if (!alive) return;
-      const map = Object.fromEntries(entries);
-      setModels(map);
-      setInitialModels(map);
+      const modelMap: Record<string, string> = {};
+      const settingsMap: Record<string, WorkflowSettings> = {};
+      for (const [id, model, projectSettings] of entries) {
+        modelMap[id] = model;
+        if (projectSettings) settingsMap[id] = projectSettings;
+      }
+      setModels(modelMap);
+      setInitialModels(modelMap);
+      setSettings(settingsMap);
+      setInitialSettings(settingsMap);
     })();
     return () => {
       alive = false;
@@ -129,15 +146,34 @@ export function Settings({ config, selectedProjectId, onClose, onSaved, onToast 
   const save = async (): Promise<boolean> => {
     setSaving(true);
     try {
+      const changedSettings: string[] = [];
       for (const project of draft.projects) {
-        const next = models[project.id] ?? "";
-        const previous = initialModels[project.id] ?? "";
-        if (next !== previous) {
-          await api.writeProjectModel(project.id, next);
+        const nextModel = models[project.id] ?? "";
+        const previousModel = initialModels[project.id] ?? "";
+        if (nextModel !== previousModel) {
+          await api.writeProjectModel(project.id, nextModel);
+        }
+
+        const nextSettings = settings[project.id];
+        const previousSettings = initialSettings[project.id];
+        if (
+          nextSettings &&
+          previousSettings &&
+          JSON.stringify(nextSettings) !== JSON.stringify(previousSettings)
+        ) {
+          await api.writeWorkflowSettings(project.id, nextSettings);
+          changedSettings.push(project.id);
         }
       }
       const ok = await onSaved(draft);
-      if (ok) setInitialModels({ ...models });
+      if (ok) {
+        setInitialModels({ ...models });
+        setInitialSettings({ ...settings });
+        const needsRestart = changedSettings.some((id) => runningIds.includes(id));
+        if (needsRestart) {
+          onToast("已保存；轮询/并发配置需要重启项目后生效", "ok");
+        }
+      }
       return ok;
     } catch (e) {
       onToast(String(e), "err");
@@ -146,6 +182,26 @@ export function Settings({ config, selectedProjectId, onClose, onSaved, onToast 
       setSaving(false);
     }
   };
+
+  const updateSettings = (id: string, patch: Partial<WorkflowSettings>) => {
+    setSettings((prev) => {
+      const base: WorkflowSettings = prev[id] ?? {
+        poll_interval_ms: null,
+        review_poll_interval_ms: null,
+        label_poll_interval_ms: null,
+        debounce_ms: null,
+        max_continuation_turns: null,
+        max_concurrent_agents: null,
+        max_daily_cost_usd: null,
+      };
+      return { ...prev, [id]: { ...base, ...patch } };
+    });
+  };
+
+  const seconds = (ms: number | null | undefined) =>
+    ms === null || ms === undefined ? "" : Math.round(ms / 1000);
+  const milliseconds = (value: string) =>
+    value === "" ? null : Math.max(0, Math.round(Number(value) * 1000));
 
   const testDingTalk = async () => {
     setTesting(true);
@@ -443,6 +499,28 @@ export function Settings({ config, selectedProjectId, onClose, onSaved, onToast 
                     />
                   </div>
                 </div>
+                <div className="field-row">
+                  <div className="field">
+                    <label>GitHub 仓库</label>
+                    <input
+                      type="text"
+                      placeholder="owner/repo"
+                      value={project.repo}
+                      onChange={(e) => updateProject(project.id, { repo: e.target.value })}
+                    />
+                    <div className="field-hint">提想法时往这个仓库建 issue。</div>
+                  </div>
+                  <div className="field">
+                    <label>基础分支</label>
+                    <input
+                      type="text"
+                      placeholder="main"
+                      value={project.base_branch}
+                      onChange={(e) => updateProject(project.id, { base_branch: e.target.value })}
+                    />
+                    <div className="field-hint">agentdeck-assets 分支从这里切出。</div>
+                  </div>
+                </div>
                 <div className="field">
                   <label>模型</label>
                   <ModelSelect
@@ -456,6 +534,106 @@ export function Settings({ config, selectedProjectId, onClose, onSaved, onToast 
                       : "写入 WORKFLOW.md 的 agent 设置块。opencode 的免费模型有小时额度，建议选 OpenRouter 模型。"}
                   </div>
                 </div>
+
+                <details className="project-advanced">
+                  <summary>轮询与并发</summary>
+                  <div className="field-row">
+                    <div className="field">
+                      <label>issue 轮询（秒）</label>
+                      <input
+                        type="number"
+                        value={seconds(settings[project.id]?.poll_interval_ms)}
+                        onChange={(e) =>
+                          updateSettings(project.id, {
+                            poll_interval_ms: milliseconds(e.target.value),
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="field">
+                      <label>PR 评论轮询（秒）</label>
+                      <input
+                        type="number"
+                        value={seconds(settings[project.id]?.review_poll_interval_ms)}
+                        onChange={(e) =>
+                          updateSettings(project.id, {
+                            review_poll_interval_ms: milliseconds(e.target.value),
+                          })
+                        }
+                      />
+                    </div>
+                  </div>
+                  <div className="field-row">
+                    <div className="field">
+                      <label>标签命令轮询（秒）</label>
+                      <input
+                        type="number"
+                        value={seconds(settings[project.id]?.label_poll_interval_ms)}
+                        onChange={(e) =>
+                          updateSettings(project.id, {
+                            label_poll_interval_ms: milliseconds(e.target.value),
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="field">
+                      <label>评论防抖（秒）</label>
+                      <input
+                        type="number"
+                        value={seconds(settings[project.id]?.debounce_ms)}
+                        onChange={(e) =>
+                          updateSettings(project.id, {
+                            debounce_ms: milliseconds(e.target.value),
+                          })
+                        }
+                      />
+                    </div>
+                  </div>
+                  <div className="field-row">
+                    <div className="field">
+                      <label>最多自动修复轮次</label>
+                      <input
+                        type="number"
+                        value={settings[project.id]?.max_continuation_turns ?? ""}
+                        onChange={(e) =>
+                          updateSettings(project.id, {
+                            max_continuation_turns:
+                              e.target.value === "" ? null : Number(e.target.value),
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="field">
+                      <label>并发数</label>
+                      <input
+                        type="number"
+                        value={settings[project.id]?.max_concurrent_agents ?? ""}
+                        onChange={(e) =>
+                          updateSettings(project.id, {
+                            max_concurrent_agents:
+                              e.target.value === "" ? null : Number(e.target.value),
+                          })
+                        }
+                      />
+                    </div>
+                  </div>
+                  <div className="field">
+                    <label>每日费用上限（美元，留空不限）</label>
+                    <input
+                      type="number"
+                      value={settings[project.id]?.max_daily_cost_usd ?? ""}
+                      onChange={(e) =>
+                        updateSettings(project.id, {
+                          max_daily_cost_usd:
+                            e.target.value === "" ? null : Number(e.target.value),
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="field-hint">
+                    保存后会自动校验；轮询、反馈和并发配置需要重启项目才生效。
+                  </div>
+                </details>
 
                 <div className="field">
                   <label>WORKFLOW.md</label>

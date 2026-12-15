@@ -263,6 +263,14 @@ textarea {
   background: var(--panel);
   color: var(--text);
 }
+.sidebar-action:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.sidebar-action:disabled:hover {
+  background: transparent;
+  color: var(--text-dim);
+}
 
 /* ---------------- main ---------------- */
 
@@ -778,17 +786,65 @@ table.runs tbody tr:hover {
 .field input[type="text"],
 .field input[type="number"],
 .field input[type="password"],
+.field textarea,
 .field select {
   background: #0d1219;
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 8px 10px;
   outline: none;
+  color: inherit;
+  font: inherit;
+  resize: vertical;
 }
 .field input:focus,
+.field textarea:focus,
 .field select:focus {
   border-color: rgba(91, 140, 255, 0.55);
   box-shadow: 0 0 0 3px rgba(91, 140, 255, 0.12);
+}
+
+.composer-text {
+  min-height: 88px;
+  line-height: 1.6;
+}
+.composer-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.composer-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 6px 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 11.5px;
+  color: var(--text-dim);
+  background: rgba(255, 255, 255, 0.02);
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.composer-file-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0;
+}
+.composer-file-x:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.08);
 }
 .field-hint {
   color: var(--muted);
@@ -963,4 +1019,26 @@ table.runs tbody tr:hover {
 .mode.active {
   background: var(--panel-hover);
   color: var(--text);
+}
+
+.log-line.level-debug .log-text {
+  color: #6f7b8d;
+}
+.log-line.level-warn .log-text {
+  color: #e3b341;
+}
+.log-line.level-error .log-text {
+  color: #ff9a93;
+}
+
+.project-advanced {
+  border-top: 1px solid var(--border-soft);
+  margin: 6px 0 12px;
+  padding-top: 10px;
+}
+.project-advanced summary {
+  cursor: pointer;
+  color: var(--text-dim);
+  font-weight: 550;
+  margin-bottom: 8px;
 }

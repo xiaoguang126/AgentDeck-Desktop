@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { LogLine } from "../types";
 import { CopyIcon } from "./Icons";
-import { translateLogLine } from "../logTranslate";
+import { formatLogLine } from "../logFormat";
 
 type Props = {
   logs: LogLine[];
@@ -11,6 +11,9 @@ type Props = {
 export function Logs({ logs, onCopy }: Props) {
   const [autoScroll, setAutoScroll] = useState(true);
   const [chinese, setChinese] = useState(() => localStorage.getItem("agentdeck.logs.chinese") !== "0");
+  const [rawFields, setRawFields] = useState(
+    () => localStorage.getItem("agentdeck.logs.rawFields") === "1",
+  );
   const boxRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -43,6 +46,18 @@ export function Logs({ logs, onCopy }: Props) {
           />
           中文
         </label>
+        <label className="row" style={{ color: "var(--text-dim)", gap: 6 }}>
+          <input
+            type="checkbox"
+            checked={rawFields}
+            onChange={(e) => {
+              setRawFields(e.target.checked);
+              localStorage.setItem("agentdeck.logs.rawFields", e.target.checked ? "1" : "0");
+            }}
+            style={{ accentColor: "var(--accent)" }}
+          />
+          原始字段
+        </label>
         <span className="field-hint">{logs.length} 行</span>
         <div style={{ flex: 1 }} />
         <button
@@ -50,7 +65,9 @@ export function Logs({ logs, onCopy }: Props) {
           onClick={() =>
             onCopy(
               logs
-                .map((l) => `${l.at} ${chinese ? translateLogLine(l.line) : l.line}`)
+                .map(
+                  (l) => `${l.at} ${formatLogLine(l.line, chinese, rawFields).text}`,
+                )
                 .join("\n"),
             )
           }
@@ -63,14 +80,15 @@ export function Logs({ logs, onCopy }: Props) {
         {logs.length === 0 && (
           <div className="field-hint">还没有日志。启动项目后，引擎的输出会实时出现在这里。</div>
         )}
-        {logs.map((line, index) => (
-          <div className={`log-line ${line.stream}`} key={index}>
-            <span className="log-time">{line.at}</span>
-            <span className="log-text">
-              {chinese ? translateLogLine(line.line) : line.line}
-            </span>
-          </div>
-        ))}
+        {logs.map((line, index) => {
+          const formatted = formatLogLine(line.line, chinese, rawFields);
+          return (
+            <div className={`log-line ${line.stream} level-${formatted.level}`} key={index}>
+              <span className="log-time">{line.at}</span>
+              <span className="log-text">{formatted.text}</span>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 import type { AppConfig, ProjectStatus } from "../types";
-import { CloseIcon, PlusIcon, SettingsIcon, TerminalIcon } from "./Icons";
+import { CloseIcon, IdeaIcon, PlusIcon, SettingsIcon, TerminalIcon } from "./Icons";
 import { BRAND } from "../branding";
 
 type Props = {
@@ -11,6 +11,7 @@ type Props = {
   onAdd: () => void;
   onSettings: () => void;
   onOpenDashboard: () => void;
+  onCompose: () => void;
 };
 
 function dotClass(status?: ProjectStatus): string {
@@ -30,6 +31,7 @@ export function Sidebar({
   onAdd,
   onSettings,
   onOpenDashboard,
+  onCompose,
 }: Props) {
   return (
     <aside className="sidebar">
@@ -85,6 +87,10 @@ export function Sidebar({
       </div>
 
       <div className="sidebar-footer">
+        <button className="sidebar-action" onClick={onCompose} disabled={config.projects.length === 0}>
+          <IdeaIcon size={15} />
+          提想法
+        </button>
         <button className="sidebar-action" onClick={onOpenDashboard}>
           <TerminalIcon size={15} />
           打开完整看板

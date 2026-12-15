@@ -24,6 +24,27 @@
 
 生成后会立刻用 `agentdeck validate` 校验，结果直接显示。已经有 WORKFLOW.md 的项目走「导入已有」即可。
 
+## 提想法 / 需求 / Bug
+
+侧栏的「提想法」把一段描述整理成 GitHub issue，设计、测试不用记模板：
+
+1. 选项目、选类型（Bug / 需求 / 想法，默认 Bug）
+2. 描述现象或想要的效果，可以附截图
+3. 「整理成 issue」按选定的类型生成标题和正文（Bug 带复现步骤，需求带验收标准，想法带待确认点）
+4. 确认或修改标题、正文后「创建 issue」
+
+三种类型的区别只在标签和准入：
+
+| 类型 | 标签 | agent 会做什么 |
+| --- | --- | --- |
+| Bug | `bug` + `status:todo` | 复现、修复、补回归测试 |
+| 需求 | `status:todo` | 按验收标准实现（设计稿能验收也算需求） |
+| 想法 | `idea` | 不动手，等讨论清楚改成 `status:todo` |
+
+图片会上传到仓库的 `agentdeck-assets` 分支（从基础分支切出），issue 正文里用 GitHub 的 blob 链接引用，不会把截图塞进代码分支。上传失败只提示警告，不阻塞创建 issue。
+
+没有可用的 agent CLI 时，正文退化成原文，类型仍按你选的走，都可以手动改。token 需要仓库的 Issues 和 Contents 写权限。
+
 ## 通知链路
 
 引擎支持在 `WORKFLOW.md` 里配置 webhook 通知。桌面版在本机监听一个端口（默认 `7679`），接收引擎推来的 JSON，再转成钉钉的 markdown 消息。
@@ -84,7 +105,7 @@ npm run tauri:build:universal   # 同时支持 Apple Silicon 和 Intel
 
 设置存在 `~/Library/Application Support/agentdeck/config.json`（从 `agent-console` 或 `sortie-desktop` 旧目录首次启动时会自动迁移），包括：
 
-- 项目列表（WORKFLOW.md 路径、端口、.env、是否自动启动）
+- 项目列表（WORKFLOW.md 路径、端口、.env、是否自动启动、GitHub 仓库和基础分支）
 - 钉钉 Webhook、加签密钥、@ 手机号、订阅的事件
 - 本地转发端口、系统通知开关、开机自启、引擎路径（留空用 App 内置引擎；填了但文件不存在会直接报错，不会静默回退）
 
@@ -102,6 +123,8 @@ src-tauri/src/
   engine_api.rs        读取 /api/v1/state 和 /api/v1/runs
   commands.rs          Tauri IPC 命令
   tray.rs              菜单栏图标和菜单
+  issues.rs            描述 → issue 草稿、图片上传、创建 issue
+  workflow_meta.rs     从 WORKFLOW.md 读仓库、基础分支、状态标签
 scripts/
   bundle-engine.sh     编译引擎并放到 src-tauri/binaries，供 Tauri 打包
 ```

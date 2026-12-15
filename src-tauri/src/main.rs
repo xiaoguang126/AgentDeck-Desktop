@@ -3,6 +3,7 @@
 mod commands;
 mod config;
 mod dingtalk;
+mod issues;
 mod project_template;
 mod relay;
 mod engine_api;
@@ -10,6 +11,7 @@ mod state;
 mod supervisor;
 mod tray;
 mod workflow_edit;
+mod workflow_meta;
 
 use state::AppState;
 use tauri::{Emitter, Manager};
@@ -89,6 +91,8 @@ fn main() {
             commands::preview_project,
             commands::list_models,
             commands::read_project_model,
+            commands::read_workflow_settings,
+            commands::write_workflow_settings,
             commands::write_project_model,
             commands::update_project,
             commands::remove_project,
@@ -104,6 +108,8 @@ fn main() {
             commands::test_dingtalk,
             commands::relay_info,
             commands::set_autostart,
+            commands::draft_issue,
+            commands::create_issue,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
