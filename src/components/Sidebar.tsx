@@ -11,6 +11,7 @@ type Props = {
   onAdd: () => void;
   onSettings: () => void;
   onOpenDashboard: () => void;
+  canOpenDashboard: boolean;
   onCompose: () => void;
 };
 
@@ -31,6 +32,7 @@ export function Sidebar({
   onAdd,
   onSettings,
   onOpenDashboard,
+  canOpenDashboard,
   onCompose,
 }: Props) {
   return (
@@ -91,7 +93,13 @@ export function Sidebar({
           <IdeaIcon size={15} />
           提想法
         </button>
-        <button className="sidebar-action" onClick={onOpenDashboard}>
+        <button
+          className="sidebar-action"
+          onClick={onOpenDashboard}
+          disabled={!canOpenDashboard}
+          title={canOpenDashboard ? undefined : "启动项目后才能打开看板"}
+          style={canOpenDashboard ? undefined : { opacity: 0.5, cursor: "default" }}
+        >
           <TerminalIcon size={15} />
           打开完整看板
         </button>

@@ -264,6 +264,11 @@ export default function App() {
       toast("请先添加一个项目", "err");
       return;
     }
+    const status = statuses[project.id];
+    if (!status?.running && !status?.attached) {
+      toast("项目还没启动，看板在引擎运行后才有内容", "err");
+      return;
+    }
     runAction(() => api.openDashboard(project.id));
   };
 
@@ -329,6 +334,7 @@ export default function App() {
         onAdd={() => setShowAdd(true)}
         onSettings={() => setShowSettings(true)}
         onOpenDashboard={openDashboard}
+        canOpenDashboard={selectedActive}
         onCompose={() => setShowCompose(true)}
       />
 
@@ -404,7 +410,12 @@ export default function App() {
                     启动
                   </button>
                 )}
-                <button className="btn" onClick={openDashboard}>
+                <button
+                  className="btn"
+                  onClick={openDashboard}
+                  disabled={!selectedActive}
+                  title={selectedActive ? undefined : "启动项目后才能打开看板"}
+                >
                   <DashboardIcon size={13} />
                   看板
                 </button>
