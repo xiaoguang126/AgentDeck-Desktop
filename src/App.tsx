@@ -31,8 +31,8 @@ export default function App() {
   const [runs, setRuns] = useState<Run[]>([]);
   const [logs, setLogs] = useState<LogLine[]>([]);
   const [tab, setTab] = useState<Tab>("overview");
-  const [connError, setConnError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [graceUntil, setGraceUntil] = useState(0);
   const [showSettings, setShowSettings] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [showCompose, setShowCompose] = useState(false);
@@ -98,6 +98,14 @@ export default function App() {
     };
   }, [config]);
 
+  useEffect(() => {
+    if (!selectedId) return;
+    const startedAt = statuses[selectedId]?.started_at;
+    if (startedAt && Date.now() - startedAt * 1000 < 15000) {
+      setGraceUntil((prev) => Math.max(prev, startedAt * 1000 + 15000));
+    }
+  }, [selectedId, statuses]);
+
   const selectedProject = config?.projects.find((p) => p.id === selectedId) || null;
   const selectedStatus = selectedId ? statuses[selectedId] : undefined;
   const selectedRunning = Boolean(selectedStatus?.running);
@@ -115,7 +123,6 @@ export default function App() {
       if (!selectedActive) {
         if (alive) {
           setState(null);
-          setConnError(null);
         }
         return;
       }
@@ -123,10 +130,11 @@ export default function App() {
         const next = await api.getState(selectedId);
         if (alive) {
           setState(next);
-          setConnError(null);
+          setGraceUntil(0);
         }
       } catch (e) {
-        if (alive) setConnError(String(e));
+        // The overview shows a friendly starting/retrying message; the
+        // engine log carries the detail.
       }
     };
     tick();
@@ -385,9 +393,13 @@ export default function App() {
                     <button
                       className="btn"
                       disabled={busy}
-                      onClick={() =>
-                        runAction(() => api.restartProject(selectedProject.id), "已重启")
-                      }
+                      onClick={() => {
+                        setGraceUntil(Date.now() + 15000);
+                        runAction(
+                          () => api.restartProject(selectedProject.id),
+                          "已重启",
+                        );
+                      }}
                     >
                       <RestartIcon size={13} />
                       重启
@@ -402,9 +414,13 @@ export default function App() {
                         ? "先选择存在的 WORKFLOW.md"
                         : undefined
                     }
-                    onClick={() =>
-                      runAction(() => api.startProject(selectedProject.id), "已启动")
-                    }
+                    onClick={() => {
+                      setGraceUntil(Date.now() + 15000);
+                      runAction(
+                        () => api.startProject(selectedProject.id),
+                        "已启动",
+                      );
+                    }}
                   >
                     <PlayIcon size={13} />
                     启动
@@ -464,7 +480,7 @@ export default function App() {
                   state={state}
                   runs={runs}
                   running={selectedActive}
-                  connError={connError}
+                  graceUntil={graceUntil}
                   onOpenUrl={(url) => runAction(() => api.openUrl(url))}
                   onOpenDashboard={openDashboard}
                   onOpenInOpenCode={openInOpenCode}

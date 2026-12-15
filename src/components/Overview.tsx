@@ -6,7 +6,7 @@ type Props = {
   state: EngineState | null;
   runs: Run[];
   running: boolean;
-  connError: string | null;
+  graceUntil: number;
   onOpenUrl: (url: string) => void;
   onOpenDashboard: () => void;
   onOpenInOpenCode: (identifier: string, sessionId?: string | null, exact?: boolean) => void;
@@ -16,7 +16,7 @@ export function Overview({
   state,
   runs,
   running,
-  connError,
+  graceUntil,
   onOpenUrl,
   onOpenDashboard,
   onOpenInOpenCode,
@@ -33,11 +33,16 @@ export function Overview({
   }
 
   if (!state) {
+    const starting = Date.now() < graceUntil;
     return (
       <div className="empty">
         <div className="empty-card">
-          <h2>正在连接引擎…</h2>
-          <p>{connError || "进程已启动，正在等待 HTTP 服务就绪。"}</p>
+          <h2>{starting ? "正在启动引擎…" : "正在连接引擎…"}</h2>
+          <p>
+            {starting
+              ? "正在加载配置、打开数据库并启动 HTTP 服务，通常几秒钟。"
+              : "暂时连不上引擎，正在重试…"}
+          </p>
         </div>
       </div>
     );

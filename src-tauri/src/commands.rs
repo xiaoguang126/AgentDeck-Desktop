@@ -514,6 +514,39 @@ pub async fn remove_project(
     Ok(())
 }
 
+fn last_log_lines(state: &AppState, project_id: &str, count: usize) -> String {
+    state
+        .logs
+        .lock()
+        .ok()
+        .and_then(|logs| logs.get(project_id).cloned())
+        .map(|buffer| {
+            buffer
+                .iter()
+                .rev()
+                .take(count)
+                .rev()
+                .map(|line| line.line.clone())
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
+        .unwrap_or_default()
+}
+
+/// Poll /livez after a spawn so the caller only reports success once the API
+/// answers. A process that exits early returns its last log lines instead.
+async fn wait_until_ready(state: &AppState, project_id: &str, port: u16) {
+    for _ in 0..34 {
+        if engine_api::health(&state.client, port).await {
+            return;
+        }
+        if !state.is_running(project_id) {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    }
+}
+
 async fn wait_for_exit(state: &AppState, project_id: &str, seconds: u64) {
     for _ in 0..(seconds * 10) {
         if !state.is_running(project_id) {
@@ -539,7 +572,13 @@ pub async fn start_project(
     project_id: String,
 ) -> Result<u32, String> {
     let project = project_by_id(&state, &project_id).await?;
-    supervisor::start(app, &state, &project).await
+    let pid = supervisor::start(app, &state, &project).await?;
+    wait_until_ready(&state, &project_id, project.port).await;
+    if !state.is_running(&project_id) {
+        let tail = last_log_lines(&state, &project_id, 8);
+        return Err(format!("引擎启动后立即退出了：\n{tail}"));
+    }
+    Ok(pid)
 }
 
 #[tauri::command]
@@ -556,7 +595,13 @@ pub async fn restart_project(
     let project = project_by_id(&state, &project_id).await?;
     supervisor::stop(&state, &project_id)?;
     wait_for_exit(&state, &project_id, 8).await;
-    supervisor::start(app, &state, &project).await
+    let pid = supervisor::start(app, &state, &project).await?;
+    wait_until_ready(&state, &project_id, project.port).await;
+    if !state.is_running(&project_id) {
+        let tail = last_log_lines(&state, &project_id, 8);
+        return Err(format!("引擎重启后立即退出了：\n{tail}"));
+    }
+    Ok(pid)
 }
 
 #[tauri::command]
