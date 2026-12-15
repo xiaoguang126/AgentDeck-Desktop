@@ -24,6 +24,8 @@ function baseName(path: string): string {
   return path.split(/[\\/]/).pop() || path;
 }
 
+type DraftState = { draft: IssueDraft; title: string; body: string };
+
 export function IssueComposer({
   projects,
   defaultProjectId,
@@ -35,19 +37,25 @@ export function IssueComposer({
     defaultProjectId || projects[0]?.id || "",
   );
   const [text, setText] = useState("");
-  const [draft, setDraft] = useState<IssueDraft | null>(null);
-  const [draftKind, setDraftKind] = useState<IssueKind | null>(null);
+  const [drafts, setDrafts] = useState<Partial<Record<IssueKind, DraftState>>>({});
   const [kind, setKind] = useState<IssueKind>("bug");
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
   const [images, setImages] = useState<string[]>([]);
   const [busy, setBusy] = useState<"draft" | "create" | null>(null);
 
   const project = projects.find((item) => item.id === projectId) || null;
+  const current = drafts[kind] ?? null;
 
   useEffect(() => {
-    setDraft(null);
+    setDrafts({});
   }, [projectId]);
+
+  const updateDraft = (patch: Partial<Pick<DraftState, "title" | "body">>) => {
+    setDrafts((prev) => {
+      const entry = prev[kind];
+      if (!entry) return prev;
+      return { ...prev, [kind]: { ...entry, ...patch } };
+    });
+  };
 
   const pickImages = async () => {
     try {
@@ -76,10 +84,10 @@ export function IssueComposer({
     setBusy("draft");
     try {
       const next = await api.draftIssue(projectId, text, kind);
-      setDraft(next);
-      setDraftKind(kind);
-      setTitle(next.title);
-      setBody(next.body);
+      setDrafts((prev) => ({
+        ...prev,
+        [kind]: { draft: next, title: next.title, body: next.body },
+      }));
       if (next.source === "fallback") {
         onToast("没找到可用的 agent CLI，先按原文整理，可以手动改", "err");
       }
@@ -95,13 +103,23 @@ export function IssueComposer({
       onToast("先选一个项目", "err");
       return;
     }
-    if (!title.trim()) {
+    if (!current) {
+      onToast("先点「整理成 issue」生成草稿", "err");
+      return;
+    }
+    if (!current.title.trim()) {
       onToast("标题不能为空", "err");
       return;
     }
     setBusy("create");
     try {
-      const created = await api.createIssue(projectId, title, body, kind, images);
+      const created = await api.createIssue(
+        projectId,
+        current.title,
+        current.body,
+        kind,
+        images,
+      );
       if (created.warnings.length > 0) {
         onToast(`issue 已创建，但有附件没传上去：${created.warnings.join("；")}`, "err");
       }
@@ -162,13 +180,6 @@ export function IssueComposer({
               ))}
             </div>
             <div className="field-hint">{KINDS.find((item) => item.value === kind)?.hint}</div>
-            {draft && draftKind && draftKind !== kind && (
-              <div className="field-hint" style={{ color: "#d4a72c" }}>
-                {`类型已改，点「重新整理」会按「${
-                  KINDS.find((item) => item.value === kind)?.label
-                }」的格式重写正文。`}
-              </div>
-            )}
           </div>
 
           <div className="field">
@@ -212,14 +223,14 @@ export function IssueComposer({
             )}
           </div>
 
-          {draft && (
+          {current ? (
             <>
               <div className="field">
                 <label>标题</label>
                 <input
                   type="text"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
+                  value={current.title}
+                  onChange={(e) => updateDraft({ title: e.target.value })}
                 />
               </div>
 
@@ -228,15 +239,15 @@ export function IssueComposer({
                 <textarea
                   className="composer-text"
                   rows={10}
-                  value={body}
-                  onChange={(e) => setBody(e.target.value)}
+                  value={current.body}
+                  onChange={(e) => updateDraft({ body: e.target.value })}
                 />
               </div>
 
-              {draft.questions.length > 0 && (
+              {current.draft.questions.length > 0 && (
                 <div className="field">
                   <label>建议补充</label>
-                  {draft.questions.map((question, index) => (
+                  {current.draft.questions.map((question, index) => (
                     <div className="field-hint" key={index} style={{ marginBottom: 4 }}>
                       · {question}
                     </div>
@@ -244,6 +255,10 @@ export function IssueComposer({
                 </div>
               )}
             </>
+          ) : (
+            <div className="composer-empty">
+              {`还没有${KINDS.find((item) => item.value === kind)?.label}草稿，点「整理成 issue」生成。`}
+            </div>
           )}
 
           <div className="row" style={{ justifyContent: "flex-end", gap: 8 }}>
@@ -251,12 +266,12 @@ export function IssueComposer({
               取消
             </button>
             <button className="btn" onClick={organize} disabled={busy !== null}>
-              {busy === "draft" ? "整理中…" : draft ? "重新整理" : "整理成 issue"}
+              {busy === "draft" ? "整理中…" : current ? "重新整理" : "整理成 issue"}
             </button>
             <button
               className="btn primary"
               onClick={create}
-              disabled={busy !== null || !draft || !title.trim()}
+              disabled={busy !== null || !current || !current.title.trim()}
             >
               {busy === "create" ? "创建中…" : "创建 issue"}
             </button>

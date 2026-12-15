@@ -168,6 +168,13 @@ pub async fn add_project(
     validate_port(port)?;
     let mut cfg = state.config.read().await.clone();
     ensure_unique_port(&cfg, port, None)?;
+    if cfg
+        .projects
+        .iter()
+        .any(|project| project.workflow_path == workflow_path)
+    {
+        return Err(format!("这个 WORKFLOW.md 已经添加过：{workflow_path}"));
+    }
 
     let env_file = std::path::Path::new(&workflow_path)
         .parent()
@@ -342,14 +349,25 @@ pub async fn create_project(
 
     let mut cfg = state.config.read().await.clone();
     ensure_unique_port(&cfg, input.port, None)?;
+    if cfg
+        .projects
+        .iter()
+        .any(|project| project.workflow_path == workflow_path.to_string_lossy())
+    {
+        return Err(format!("这个 WORKFLOW.md 已经添加过：{}", workflow_path.display()));
+    }
+    if cfg
+        .projects
+        .iter()
+        .any(|project| !project.repo.is_empty() && project.repo.eq_ignore_ascii_case(&input.repo))
+    {
+        return Err(format!("仓库 {} 已经有对应的项目了", input.repo));
+    }
     std::fs::create_dir_all(&dir).map_err(|e| format!("无法创建目录 {}: {e}", dir.display()))?;
 
     let project_id = new_id();
     let home = dirs::home_dir().ok_or_else(|| "找不到用户目录".to_string())?;
-    let workspace_root = home
-        .join("AgentDeck")
-        .join("workspaces")
-        .join(&project_id)
+    let workspace_root = readable_workspace_root(&home, &input.repo)
         .to_string_lossy()
         .to_string();
 
@@ -542,6 +560,25 @@ pub async fn restart_project(
 }
 
 #[tauri::command]
+pub async fn read_workspace_root(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<String, String> {
+    let project = project_by_id(&state, &project_id).await?;
+    let workflow = std::path::Path::new(&project.workflow_path);
+    let root = crate::workflow_edit::workspace_root(workflow).unwrap_or_else(|| {
+        dirs::home_dir()
+            .unwrap_or_default()
+            .join("AgentDeck")
+            .join("workspaces")
+            .join(&project.id)
+            .to_string_lossy()
+            .to_string()
+    });
+    Ok(root)
+}
+
+#[tauri::command]
 pub async fn read_project_model(
     state: State<'_, AppState>,
     project_id: String,
@@ -697,6 +734,33 @@ fn expand_home(value: &str) -> std::path::PathBuf {
 }
 
 /// The per-issue workspace directory, from `workspace.root` in WORKFLOW.md.
+fn sanitize_segment(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for ch in value.chars() {
+        if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {
+            out.push(ch);
+        } else {
+            out.push('_');
+        }
+    }
+    out.trim_matches('_').to_string()
+}
+
+/// `owner_repo`, with -2/-3 appended when the directory is taken.
+fn readable_workspace_root(home: &std::path::Path, repo: &str) -> std::path::PathBuf {
+    let (owner, name) = repo.split_once('/').unwrap_or((repo, ""));
+    let base = sanitize_segment(&format!("{owner}_{name}"));
+    let base = if base.is_empty() { "project".to_string() } else { base };
+    let workspaces = home.join("AgentDeck").join("workspaces");
+    let mut candidate = workspaces.join(&base);
+    let mut suffix = 2;
+    while candidate.exists() {
+        candidate = workspaces.join(format!("{base}-{suffix}"));
+        suffix += 1;
+    }
+    candidate
+}
+
 fn workspace_dir(project: &Project, identifier: &str) -> std::path::PathBuf {
     let workflow = std::path::Path::new(&project.workflow_path);
     let root = crate::workflow_edit::workspace_root(workflow)
@@ -749,6 +813,8 @@ pub async fn open_in_opencode(
     state: State<'_, AppState>,
     project_id: String,
     issue_identifier: String,
+    session_id: Option<String>,
+    exact: bool,
 ) -> Result<OpenInOpenCodeResult, String> {
     let project = project_by_id(&state, &project_id).await?;
     let dir = workspace_dir(&project, &issue_identifier);
@@ -756,7 +822,18 @@ pub async fn open_in_opencode(
         return Err(format!("找不到该 issue 的工作区：{}", dir.display()));
     }
     let workspace = dir.to_string_lossy().to_string();
-    let session = engine_api::latest_session(&state.client, project.port, &issue_identifier).await;
+    let provided = session_id
+        .map(|id| id.trim().to_string())
+        .filter(|id| !id.is_empty());
+    let session = match provided {
+        Some(id) => Some(id),
+        // `exact` means the caller knows which run it wants: no session for
+        // that run opens the workspace, never another attempt's session.
+        None if exact => None,
+        None => {
+            engine_api::latest_session(&state.client, project.port, &issue_identifier).await
+        }
+    };
 
     if opencode_desktop_installed() {
         let url = match session.as_deref() {

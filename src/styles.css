@@ -814,6 +814,15 @@ table.runs tbody tr:hover {
   gap: 6px;
   margin-top: 4px;
 }
+.composer-empty {
+  padding: 14px;
+  margin-bottom: 12px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
 .composer-file {
   display: inline-flex;
   align-items: center;

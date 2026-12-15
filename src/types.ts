@@ -100,6 +100,20 @@ export type AttentionItem = {
   acknowledged_at?: string | null;
 };
 
+export type HeldIssue = {
+  issue_identifier: string;
+  issue_title?: string;
+  issue_url?: string;
+  status_text?: string;
+  status_text_full?: string;
+  hold?: {
+    reason?: string;
+    reason_text?: string;
+    held_since?: string;
+    release_text?: string;
+  };
+};
+
 export type Counts = {
   running?: number;
   retrying?: number;
@@ -118,6 +132,7 @@ export type EngineState = {
   counts?: Counts;
   running?: RunningSession[];
   retrying?: RetryEntry[];
+  held?: HeldIssue[];
   attention?: AttentionItem[];
   workflow?: { kind?: string; project?: string };
   totals?: Record<string, number>;
@@ -129,6 +144,7 @@ export type Run = {
   issue_identifier: string;
   issue_title?: string;
   issue_url?: string;
+  session_id?: string;
   attempt?: number;
   status: string;
   error?: string | null;

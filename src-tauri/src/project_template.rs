@@ -46,6 +46,20 @@ tracker:
 polling:
   interval_ms: 30000
 
+# 引擎内置价格表没有收录 OpenRouter 的这两个模型，手动定价（USD / 百万 token）。
+# 换用其他模型时，按同样格式补一条，否则花费会显示为「未定价」。
+token_rates:
+  "openrouter/deepseek/deepseek-v4.1-flash-1214":
+    input_per_mtok: 0.018
+    output_per_mtok: 0.20
+    cache_read_per_mtok: 0.003
+    cache_write_per_mtok: 0.018
+  "openrouter/deepseek/deepseek-v4.1-flash-1017":
+    input_per_mtok: 0.036
+    output_per_mtok: 0.50
+    cache_read_per_mtok: 0.010
+    cache_write_per_mtok: 0.036
+
 workspace:
   root: __WORKSPACE_ROOT__
 
@@ -316,6 +330,7 @@ mod tests {
         assert!(text.contains("handoff_state: \"status:review\""));
         assert!(text.contains("http://127.0.0.1:7679/notify/p123"));
         assert!(text.contains("root: /tmp/workspaces/p123"));
+        assert!(text.contains("token_rates:"));
         assert!(!text.contains("__"));
     }
 

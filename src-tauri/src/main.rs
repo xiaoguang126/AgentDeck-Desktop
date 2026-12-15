@@ -90,6 +90,7 @@ fn main() {
             commands::create_project,
             commands::preview_project,
             commands::list_models,
+            commands::read_workspace_root,
             commands::read_project_model,
             commands::read_workflow_settings,
             commands::write_workflow_settings,

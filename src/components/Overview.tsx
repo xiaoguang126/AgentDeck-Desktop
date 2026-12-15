@@ -1,4 +1,4 @@
-import type { Run, EngineState } from "../types";
+import type { HeldIssue, Run, EngineState } from "../types";
 import { clock, compactNumber, duration, money, relativeTime, runStatusLabel, severityTone } from "../format";
 import { ExternalIcon, TerminalIcon } from "./Icons";
 
@@ -9,7 +9,7 @@ type Props = {
   connError: string | null;
   onOpenUrl: (url: string) => void;
   onOpenDashboard: () => void;
-  onOpenInOpenCode: (identifier: string) => void;
+  onOpenInOpenCode: (identifier: string, sessionId?: string | null, exact?: boolean) => void;
 };
 
 export function Overview({
@@ -47,7 +47,21 @@ export function Overview({
   const runningList = state.running || [];
   const retrying = state.retrying || [];
   const attention = state.attention || [];
-  const blocked = (counts.parked || 0) + (counts.budget_exhausted || 0);
+  const held = state.held || [];
+  const heldText = (item: HeldIssue) => {
+    const text = item.hold?.reason_text || item.status_text_full || item.status_text || "等待调度";
+    if (text.includes("free agent slot") || text.includes("no available orchestrator slots")) {
+      return "等待空闲的 agent 槽位";
+    }
+    if (text.startsWith("Blocked by ")) {
+      return "被阻塞：" + text.slice("Blocked by ".length);
+    }
+    if (text.includes("session budget")) return "会话预算已达上限";
+    if (text.includes("token budget")) return "Token 预算已达上限";
+    if (text.includes("money budget")) return "费用预算已达上限";
+    if (text.toLowerCase().includes("spend ceiling")) return "等待费用上限重置";
+    return text;
+  };
 
   return (
     <div>
@@ -62,15 +76,15 @@ export function Overview({
           <div className="stat-value">{counts.retrying ?? retrying.length}</div>
           <div className="stat-foot">等待下一次尝试</div>
         </div>
+        <div className={`stat ${(counts.held || 0) > 0 ? "warn" : ""}`}>
+          <div className="stat-label">等待领取</div>
+          <div className="stat-value">{counts.held ?? held.length}</div>
+          <div className="stat-foot">并发已满或被阻塞</div>
+        </div>
         <div className={`stat ${(counts.attention || 0) > 0 ? "warn" : ""}`}>
           <div className="stat-label">需要处理</div>
           <div className="stat-value">{counts.attention ?? attention.length}</div>
           <div className="stat-foot">失败、升级或人工确认</div>
-        </div>
-        <div className={`stat ${blocked > 0 ? "err" : ""}`}>
-          <div className="stat-label">挂起 / 预算</div>
-          <div className="stat-value">{blocked}</div>
-          <div className="stat-foot">被预算或人工标记拦下</div>
         </div>
       </div>
 
@@ -113,6 +127,40 @@ export function Overview({
           ))}
         </div>
       </div>
+
+      {held.length > 0 && (
+        <div className="section">
+          <div className="section-head">
+            <span className="section-title">等待领取的 issue</span>
+            <span className="field-hint">并发已满、被阻塞或等待预算重置</span>
+          </div>
+          <div className="card">
+            {held.map((item) => (
+              <div className="session-card" key={item.issue_identifier}>
+                <div className="session-top">
+                  <span className="session-ident">{item.issue_identifier}</span>
+                  <span className="session-title">{item.issue_title}</span>
+                  {item.issue_url && (
+                    <button
+                      className="icon-btn"
+                      title="在浏览器中打开 issue"
+                      onClick={() => onOpenUrl(item.issue_url!)}
+                    >
+                      <ExternalIcon size={13} />
+                    </button>
+                  )}
+                </div>
+                <div className="session-status">
+                  <span>{heldText(item)}</span>
+                  {item.hold?.held_since && (
+                    <span className="mono">自 {relativeTime(item.hold.held_since)}</span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {retrying.length > 0 && (
         <div className="section">
@@ -167,10 +215,11 @@ export function Overview({
                     {item.issue_identifier && (
                       <button
                         className="btn sm"
+                        title="在 OpenCode 中打开这个 issue 的工作区"
                         onClick={() => onOpenInOpenCode(item.issue_identifier!)}
                       >
                         <TerminalIcon size={12} />
-                        OpenCode 继续
+                        OpenCode
                       </button>
                     )}
                     {item.action?.kind === "open_issue" && item.action.url && (
@@ -204,7 +253,7 @@ export function Overview({
                 <th>Token</th>
                 <th>花费</th>
                 <th>完成时间</th>
-                <th />
+                <th>操作</th>
               </tr>
             </thead>
             <tbody>
@@ -240,10 +289,12 @@ export function Overview({
                       <button
                         className="btn sm ghost"
                         title="在 OpenCode 中打开这个 issue 的工作区"
-                        onClick={() => onOpenInOpenCode(run.issue_identifier)}
+                        onClick={() =>
+                          onOpenInOpenCode(run.issue_identifier, run.session_id, true)
+                        }
                       >
                         <TerminalIcon size={12} />
-                        打开
+                        OpenCode
                       </button>
                     </td>
                   </tr>

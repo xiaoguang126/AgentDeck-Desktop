@@ -31,6 +31,8 @@ export const api = {
     invoke<WorkflowSettings>("read_workflow_settings", { projectId }),
   writeWorkflowSettings: (projectId: string, settings: WorkflowSettings) =>
     invoke<string>("write_workflow_settings", { projectId, settings }),
+  readWorkspaceRoot: (projectId: string) =>
+    invoke<string>("read_workspace_root", { projectId }),
   readProjectModel: (projectId: string) =>
     invoke<string>("read_project_model", { projectId }),
   writeProjectModel: (projectId: string, model: string) =>
@@ -47,8 +49,18 @@ export const api = {
   getLogs: (projectId: string, limit = 800) =>
     invoke<LogLine[]>("get_logs", { projectId, limit }),
   openDashboard: (projectId: string) => invoke<void>("open_dashboard", { projectId }),
-  openInOpenCode: (projectId: string, issueIdentifier: string) =>
-    invoke<OpenInOpenCodeResult>("open_in_opencode", { projectId, issueIdentifier }),
+  openInOpenCode: (
+    projectId: string,
+    issueIdentifier: string,
+    sessionId?: string | null,
+    exact = false,
+  ) =>
+    invoke<OpenInOpenCodeResult>("open_in_opencode", {
+      projectId,
+      issueIdentifier,
+      sessionId: sessionId ?? null,
+      exact,
+    }),
   openUrl: (url: string) => invoke<void>("open_url", { url }),
   testDingTalk: () => invoke<string>("test_dingtalk"),
   relayInfo: () => invoke<{ port: number; running: boolean }>("relay_info"),

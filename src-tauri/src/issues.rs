@@ -213,28 +213,68 @@ async fn ensure_asset_branch(
     ))
 }
 
-fn safe_name(name: &str) -> String {
-    let mut cleaned = String::new();
-    for c in name.chars() {
-        if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') {
-            cleaned.push(c);
-        } else if !cleaned.ends_with('-') {
-            cleaned.push('-');
+/// Keep the readable part of a file name and its extension. Characters that
+/// are not URL- or path-safe (CJK included) collapse into a single dash, and an
+/// empty stem becomes `image`.
+fn split_name(name: &str) -> (String, String) {
+    let path = Path::new(name);
+    let ext: String = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .map(|ext| {
+            ext.chars()
+                .filter(|c| c.is_ascii_alphanumeric())
+                .take(8)
+                .collect::<String>()
+                .to_ascii_lowercase()
+        })
+        .filter(|ext| !ext.is_empty())
+        .unwrap_or_else(|| "png".to_string());
+    let raw_stem = path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or("image");
+    let mut stem = String::new();
+    for c in raw_stem.chars() {
+        if c.is_ascii_alphanumeric() || matches!(c, '-' | '_') {
+            stem.push(c);
+        } else if !stem.ends_with('-') {
+            stem.push('-');
         }
     }
-    if cleaned.trim_matches('-').is_empty() {
-        "image.png".to_string()
+    let stem: String = stem
+        .trim_matches(|c| c == '-' || c == '_')
+        .chars()
+        .take(40)
+        .collect();
+    let stem = if stem.is_empty() {
+        "image".to_string()
     } else {
-        cleaned
-    }
+        stem
+    };
+    (stem, ext)
+}
+
+/// Short suffix that keeps two files with the same name apart, both within one
+/// batch and across batches.
+fn unique_suffix() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+    format!("{:x}{:x}", nanos % 0x1_0000_0000, seq)
 }
 
 fn asset_path(name: &str) -> String {
+    let (stem, ext) = split_name(name);
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis())
         .unwrap_or(0);
-    format!(".agentdeck/inbox/{stamp}/{}", safe_name(name))
+    format!(".agentdeck/inbox/{stamp}/{stem}-{}.{ext}", unique_suffix())
 }
 
 /// Blob URLs render for anyone who can read the repository, public or private,
@@ -551,9 +591,22 @@ mod tests {
     }
 
     #[test]
-    fn asset_names_are_path_safe() {
-        assert_eq!(safe_name("截图 1.png"), "-1.png");
-        assert_eq!(safe_name("shot.png"), "shot.png");
-        assert!(asset_path("a b.png").starts_with(".agentdeck/inbox/"));
+    fn file_names_keep_their_extension_and_stay_readable() {
+        assert_eq!(split_name("截图 1.png"), ("1".to_string(), "png".to_string()));
+        assert_eq!(split_name("截图.png"), ("image".to_string(), "png".to_string()));
+        assert_eq!(
+            split_name("Shot Final.JPG"),
+            ("Shot-Final".to_string(), "jpg".to_string())
+        );
+        assert_eq!(split_name("noext"), ("noext".to_string(), "png".to_string()));
+    }
+
+    #[test]
+    fn same_named_files_get_distinct_paths() {
+        let first = asset_path("shot.png");
+        let second = asset_path("shot.png");
+        assert_ne!(first, second);
+        assert!(first.starts_with(".agentdeck/inbox/"));
+        assert!(first.ends_with(".png"));
     }
 }

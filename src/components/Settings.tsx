@@ -44,6 +44,7 @@ export function Settings({
   const [modelsError, setModelsError] = useState<string | null>(null);
   const [models, setModels] = useState<Record<string, string>>({});
   const [initialModels, setInitialModels] = useState<Record<string, string>>({});
+  const [workspaceRoots, setWorkspaceRoots] = useState<Record<string, string>>({});
   const [settings, setSettings] = useState<Record<string, WorkflowSettings>>({});
   const [initialSettings, setInitialSettings] = useState<Record<string, WorkflowSettings>>({});
 
@@ -69,20 +70,24 @@ export function Settings({
     (async () => {
       const entries = await Promise.all(
         config.projects.map(async (project) => {
-          const [model, projectSettings] = await Promise.all([
+          const [model, projectSettings, workspaceRoot] = await Promise.all([
             api.readProjectModel(project.id).catch(() => ""),
             api.readWorkflowSettings(project.id).catch(() => null),
+            api.readWorkspaceRoot(project.id).catch(() => ""),
           ]);
-          return [project.id, model, projectSettings] as const;
+          return [project.id, model, projectSettings, workspaceRoot] as const;
         }),
       );
       if (!alive) return;
       const modelMap: Record<string, string> = {};
       const settingsMap: Record<string, WorkflowSettings> = {};
-      for (const [id, model, projectSettings] of entries) {
+      const rootMap: Record<string, string> = {};
+      for (const [id, model, projectSettings, workspaceRoot] of entries) {
         modelMap[id] = model;
         if (projectSettings) settingsMap[id] = projectSettings;
+        rootMap[id] = workspaceRoot;
       }
+      setWorkspaceRoots(rootMap);
       setModels(modelMap);
       setInitialModels(modelMap);
       setSettings(settingsMap);
@@ -634,6 +639,12 @@ export function Settings({
                     保存后会自动校验；轮询、反馈和并发配置需要重启项目才生效。
                   </div>
                 </details>
+
+                <div className="field">
+                  <label>工作区目录</label>
+                  <input type="text" value={workspaceRoots[project.id] ?? ""} readOnly />
+                  <div className="field-hint">引擎按 issue 编号在这里创建工作区。</div>
+                </div>
 
                 <div className="field">
                   <label>WORKFLOW.md</label>

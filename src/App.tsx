@@ -234,10 +234,19 @@ export default function App() {
     }
   };
 
-  const openInOpenCode = async (identifier: string) => {
+  const openInOpenCode = async (
+    identifier: string,
+    sessionId?: string | null,
+    exact = false,
+  ) => {
     if (!selectedProject) return;
     try {
-      const result = await api.openInOpenCode(selectedProject.id, identifier);
+      const result = await api.openInOpenCode(
+        selectedProject.id,
+        identifier,
+        sessionId,
+        exact,
+      );
       toast(
         result.target === "desktop"
           ? `已在 OpenCode 桌面版打开 #${identifier}`

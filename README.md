@@ -24,6 +24,8 @@
 
 生成后会立刻用 `agentdeck validate` 校验，结果直接显示。已经有 WORKFLOW.md 的项目走「导入已有」即可。
 
+模板里带了 `token_rates`，为默认的 OpenRouter 模型写好了单价；换成其他模型时按同样格式补一条，否则花费会显示成「未定价」。
+
 ## 提想法 / 需求 / Bug
 
 侧栏的「提想法」把一段描述整理成 GitHub issue，设计、测试不用记模板：
