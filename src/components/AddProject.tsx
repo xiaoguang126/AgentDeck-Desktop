@@ -4,6 +4,7 @@ import { homeDir } from "@tauri-apps/api/path";
 import { api } from "../api";
 import type { CreateProjectResult, NewProjectInput, Project } from "../types";
 import { CloseIcon, CopyIcon } from "./Icons";
+import { ModelSelect } from "./ModelSelect";
 
 type Props = {
   defaultPort: number;
@@ -34,6 +35,8 @@ export function AddProject({ defaultPort, defaultToken, onClose, onCreated, onTo
   const [token, setToken] = useState(defaultToken);
   const [agentKind, setAgentKind] = useState("opencode");
   const [model, setModel] = useState("openrouter/deepseek/deepseek-v4.1-flash-1017");
+  const [models, setModels] = useState<string[]>([]);
+  const [modelsError, setModelsError] = useState<string | null>(null);
   const [concurrency, setConcurrency] = useState(2);
   const [port, setPort] = useState(defaultPort);
   const [todo, setTodo] = useState(DEFAULTS.status_todo);
@@ -52,6 +55,16 @@ export function AddProject({ defaultPort, defaultToken, onClose, onCreated, onTo
     homeDir()
       .then(setHome)
       .catch(() => setHome(""));
+  }, []);
+
+  useEffect(() => {
+    api
+      .listModels()
+      .then((info) => {
+        setModels(info.models);
+        setModelsError(info.error);
+      })
+      .catch((e) => setModelsError(String(e)));
   }, []);
 
   const input = (): NewProjectInput => ({
@@ -297,16 +310,12 @@ export function AddProject({ defaultPort, defaultToken, onClose, onCreated, onTo
                   </div>
 
                   <div className="field">
-                    <label>模型（可选）</label>
-                    <input
-                      type="text"
-                      value={model}
-                      placeholder="留空用 agent 默认模型"
-                      onChange={(e) => setModel(e.target.value)}
-                    />
+                    <label>模型</label>
+                    <ModelSelect value={model} models={models} onChange={setModel} />
                     <div className="field-hint">
-                      opencode 的免费模型有每小时额度，用完后会一直重试到重置。填 OpenRouter
-                      模型（如 openrouter/deepseek/deepseek-v4.1-flash-1017）走你自己的额度。
+                      {modelsError
+                        ? `读取模型列表失败：${modelsError}`
+                        : "opencode 的免费模型有每小时额度，用完后会一直重试到重置。建议选 OpenRouter 模型，走你自己的额度。"}
                     </div>
                   </div>
 

@@ -47,6 +47,8 @@ fn binary_candidates(configured: &str) -> Vec<PathBuf> {
         out.push(home.join(".local/bin").join(&name));
         out.push(home.join("bin").join(&name));
         out.push(home.join(".cargo/bin").join(&name));
+        out.push(home.join(".opencode/bin").join(&name));
+        out.push(home.join(".bun/bin").join(&name));
     }
     out.push(PathBuf::from("/opt/homebrew/bin").join(&name));
     out.push(PathBuf::from("/usr/local/bin").join(&name));
@@ -56,6 +58,10 @@ fn binary_candidates(configured: &str) -> Vec<PathBuf> {
 
 /// Resolve the engine binary. GUI apps do not inherit the login shell PATH, so
 /// well-known install locations are checked explicitly.
+pub fn resolve_binary(name: &str) -> Option<PathBuf> {
+    binary_candidates(name).into_iter().find(|path| path.is_file())
+}
+
 pub fn resolve_engine(configured: &str) -> Result<PathBuf, String> {
     let name = if configured.trim().is_empty() {
         ENGINE_BINARY
@@ -87,7 +93,7 @@ fn child_path() -> String {
         parts.push(extra.to_string());
     }
     if let Some(home) = dirs::home_dir() {
-        for extra in [".local/bin", ".cargo/bin", "bin"] {
+        for extra in [".local/bin", ".cargo/bin", ".opencode/bin", ".bun/bin", "bin"] {
             parts.push(home.join(extra).to_string_lossy().to_string());
         }
     }

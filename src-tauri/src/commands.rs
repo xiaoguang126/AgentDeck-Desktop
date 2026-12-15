@@ -20,6 +20,12 @@ pub struct EngineInfo {
 }
 
 #[derive(Serialize)]
+pub struct ModelsInfo {
+    pub models: Vec<String>,
+    pub error: Option<String>,
+}
+
+#[derive(Serialize)]
 pub struct RelayInfo {
     pub port: u16,
     pub running: bool,
@@ -239,6 +245,50 @@ async fn validate_workflow(state: &AppState, path: &std::path::Path) -> (bool, S
             (output.status.success(), text)
         }
         Err(e) => (false, format!("无法运行引擎校验：{e}")),
+    }
+}
+
+#[tauri::command]
+pub async fn list_models() -> Result<ModelsInfo, String> {
+    let Some(binary) = supervisor::resolve_binary("opencode") else {
+        return Ok(ModelsInfo {
+            models: Vec::new(),
+            error: Some("没有找到 opencode 命令，无法读取模型列表".to_string()),
+        });
+    };
+    let output = tokio::time::timeout(
+        std::time::Duration::from_secs(8),
+        tokio::process::Command::new(binary).arg("models").output(),
+    )
+    .await;
+
+    match output {
+        Ok(Ok(output)) if output.status.success() => {
+            let mut models: Vec<String> = String::from_utf8_lossy(&output.stdout)
+                .lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+                .map(str::to_string)
+                .collect();
+            models.sort();
+            models.dedup();
+            Ok(ModelsInfo { models, error: None })
+        }
+        Ok(Ok(output)) => Ok(ModelsInfo {
+            models: Vec::new(),
+            error: Some(format!(
+                "opencode models 失败：{}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            )),
+        }),
+        Ok(Err(e)) => Ok(ModelsInfo {
+            models: Vec::new(),
+            error: Some(format!("无法运行 opencode：{e}")),
+        }),
+        Err(_) => Ok(ModelsInfo {
+            models: Vec::new(),
+            error: Some("opencode models 超时".to_string()),
+        }),
     }
 }
 

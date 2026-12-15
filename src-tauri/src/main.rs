@@ -87,6 +87,7 @@ fn main() {
             commands::add_project,
             commands::create_project,
             commands::preview_project,
+            commands::list_models,
             commands::read_project_model,
             commands::write_project_model,
             commands::update_project,

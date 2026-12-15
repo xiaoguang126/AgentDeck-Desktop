@@ -3,6 +3,7 @@ import type {
   AppConfig,
   CreateProjectResult,
   LogLine,
+  ModelsInfo,
   NewProjectInput,
   Project,
   ProjectStatus,
@@ -21,6 +22,7 @@ export const api = {
     invoke<CreateProjectResult>("create_project", { input }),
   previewProject: (input: NewProjectInput) =>
     invoke<string>("preview_project", { input }),
+  listModels: () => invoke<ModelsInfo>("list_models"),
   readProjectModel: (projectId: string) =>
     invoke<string>("read_project_model", { projectId }),
   writeProjectModel: (projectId: string, model: string) =>

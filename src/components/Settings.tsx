@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import type { AppConfig, Project } from "../types";
 import { api } from "../api";
 import { BellIcon, CloseIcon, CopyIcon } from "./Icons";
+import { ModelSelect } from "./ModelSelect";
 import { BRAND } from "../branding";
 
 type Props = {
@@ -31,6 +32,8 @@ export function Settings({ config, selectedProjectId, onClose, onSaved, onToast 
   const [testing, setTesting] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   const [relay, setRelay] = useState<{ port: number; running: boolean } | null>(null);
+  const [modelsList, setModelsList] = useState<string[]>([]);
+  const [modelsError, setModelsError] = useState<string | null>(null);
   const [models, setModels] = useState<Record<string, string>>({});
   const [initialModels, setInitialModels] = useState<Record<string, string>>({});
 
@@ -39,6 +42,16 @@ export function Settings({ config, selectedProjectId, onClose, onSaved, onToast 
       .relayInfo()
       .then(setRelay)
       .catch(() => setRelay(null));
+  }, []);
+
+  useEffect(() => {
+    api
+      .listModels()
+      .then((info) => {
+        setModelsList(info.models);
+        setModelsError(info.error);
+      })
+      .catch((e) => setModelsError(String(e)));
   }, []);
 
   useEffect(() => {
@@ -427,15 +440,15 @@ export function Settings({ config, selectedProjectId, onClose, onSaved, onToast 
                 </div>
                 <div className="field">
                   <label>模型</label>
-                  <input
-                    type="text"
-                    placeholder="留空用 agent 默认模型"
+                  <ModelSelect
                     value={models[project.id] ?? ""}
-                    onChange={(e) => setModels({ ...models, [project.id]: e.target.value })}
+                    models={modelsList}
+                    onChange={(value) => setModels({ ...models, [project.id]: value })}
                   />
                   <div className="field-hint">
-                    写入 WORKFLOW.md 的 agent 设置块。opencode 的免费模型有小时额度，建议填
-                    OpenRouter 模型，例如 openrouter/deepseek/deepseek-v4.1-flash-1017。
+                    {modelsError
+                      ? `读取模型列表失败：${modelsError}`
+                      : "写入 WORKFLOW.md 的 agent 设置块。opencode 的免费模型有小时额度，建议选 OpenRouter 模型。"}
                   </div>
                 </div>
 

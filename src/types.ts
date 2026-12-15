@@ -168,3 +168,8 @@ export type CreateProjectResult = {
   validation: string;
   valid: boolean;
 };
+
+export type ModelsInfo = {
+  models: string[];
+  error: string | null;
+};
