@@ -429,7 +429,7 @@ export default function App() {
             <div className="empty-card">
               <h2>把{BRAND.engine}装进一个窗口</h2>
               <p>
-                添加一个项目的 WORKFLOW.md，桌面版会帮你启动{BRAND.engine}、实时显示会话进度，并在任务完成、失败或需要人工时发钉钉消息。
+                新建项目只要填 GitHub 仓库和目录，桌面版会生成 WORKFLOW.md、启动{BRAND.engine}、实时显示进度，并在任务完成、失败或需要人工时发钉钉消息。
               </p>
               <div className="row" style={{ justifyContent: "center", gap: 8 }}>
                 <button className="btn primary" onClick={() => setShowAdd(true)}>
