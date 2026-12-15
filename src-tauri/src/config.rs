@@ -168,3 +168,26 @@ pub fn project_dir(project: &Project) -> PathBuf {
         .map(|p| p.to_path_buf())
         .unwrap_or_else(|| PathBuf::from("."))
 }
+
+/// Read a simple KEY=VALUE .env file. Values may be quoted.
+pub fn read_env_file(path: &std::path::Path) -> Vec<(String, String)> {
+    let mut entries = Vec::new();
+    let Ok(raw) = fs::read_to_string(path) else {
+        return entries;
+    };
+    for line in raw.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some((key, value)) = line.split_once('=') {
+            let key = key.trim();
+            if key.is_empty() {
+                continue;
+            }
+            let value = value.trim().trim_matches('"').trim_matches('\'');
+            entries.push((key.to_string(), value.to_string()));
+        }
+    }
+    entries
+}

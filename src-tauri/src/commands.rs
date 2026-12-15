@@ -212,28 +212,6 @@ fn validate_label(label: &str, field: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn read_env_file(path: &std::path::Path) -> Vec<(String, String)> {
-    let mut entries = Vec::new();
-    let Ok(raw) = std::fs::read_to_string(path) else {
-        return entries;
-    };
-    for line in raw.lines() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        if let Some((key, value)) = line.split_once('=') {
-            let key = key.trim();
-            if key.is_empty() {
-                continue;
-            }
-            let value = value.trim().trim_matches('"').trim_matches('\'');
-            entries.push((key.to_string(), value.to_string()));
-        }
-    }
-    entries
-}
-
 async fn validate_workflow(state: &AppState, path: &std::path::Path) -> (bool, String) {
     let configured = state.config.read().await.engine_path.clone();
     let binary = match supervisor::resolve_engine(&configured) {
@@ -245,7 +223,7 @@ async fn validate_workflow(state: &AppState, path: &std::path::Path) -> (bool, S
     cmd.arg("validate").arg(path).current_dir(dir);
     // validate has no --env-file flag, so mirror the project .env into the
     // child environment; otherwise $AGENTDECK_GITHUB_TOKEN looks empty.
-    for (key, value) in read_env_file(&dir.join(".env")) {
+    for (key, value) in config::read_env_file(&dir.join(".env")) {
         cmd.env(key, value);
     }
     match cmd.output().await {

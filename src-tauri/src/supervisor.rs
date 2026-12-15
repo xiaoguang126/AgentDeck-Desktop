@@ -130,8 +130,22 @@ pub async fn start(
 
     let mut cmd = tokio::process::Command::new(&binary);
     cmd.arg("--port").arg(project.port.to_string());
-    if let Some(env_file) = project.env_file.as_ref().filter(|f| !f.trim().is_empty()) {
-        cmd.arg("--env-file").arg(env_file);
+    let env_file = project
+        .env_file
+        .as_ref()
+        .map(std::path::PathBuf::from)
+        .filter(|path| path.is_file())
+        .or_else(|| {
+            let sibling = config::project_dir(project).join(".env");
+            sibling.is_file().then_some(sibling)
+        });
+    if let Some(path) = env_file.as_ref() {
+        // --env-file only feeds the config-override table; $VAR expansion in
+        // WORKFLOW.md and the agent/hook processes read the real environment.
+        cmd.arg("--env-file").arg(path);
+        for (key, value) in config::read_env_file(path) {
+            cmd.env(key, value);
+        }
     }
     cmd.arg(&project.workflow_path)
         .current_dir(config::project_dir(project))
