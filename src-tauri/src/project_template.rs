@@ -93,7 +93,7 @@ hooks:
     PRSCRIPT
     chmod +x .agentdeck/create-pr.sh
   before_run: |
-    git fetch origin __BASE__
+    git fetch --depth 1 origin "+refs/heads/__BASE__:refs/remotes/origin/__BASE__"
     git checkout -B "agentdeck/${AGENTDECK_ISSUE_IDENTIFIER}" "origin/__BASE__"
   timeout_ms: 180000
 
