@@ -18,7 +18,7 @@
 - 项目目录（默认 `~/AgentDeck/<repo>`）
 - GitHub Token（写入项目 `.env`，用于拉代码、推送、建 PR、建标签）
 
-默认状态用标签表达：`status:to` → `status:doing` → `status:review` → `status:done`。引擎只领取 `status:to` 的 issue，跑完自动提交、推送分支、创建 PR，并把 PR 坐标写进 `.agentdeck/scm.json`；标签不存在时桌面版会通过 GitHub API 自动创建。
+默认状态用标签表达：`status:to` → `status:doing` → `status:review` → `status:done`。引擎只领取 `status:to` 的 issue，跑完自动提交、推送分支、创建 PR，并把 PR 坐标写进 `.agentdeck/scm.json`；标签不存在时桌面版会通过 GitHub API 自动创建。创建 PR 用的是工作区里生成的 `create-pr.sh`（curl + token），不需要安装 `gh`，也不需要终端登录。
 
 生成后会立刻用 `agentdeck validate` 校验，结果直接显示。已经有 WORKFLOW.md 的项目走「导入已有」即可。
 

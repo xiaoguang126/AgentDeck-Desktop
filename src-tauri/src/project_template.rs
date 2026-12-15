@@ -58,6 +58,40 @@ hooks:
     chmod +x .git/agentdeck-credential
     git config --local credential.helper "$PWD/.git/agentdeck-credential"
     rm -f "$cred"
+    mkdir -p .agentdeck
+    cat > .agentdeck/create-pr.sh <<'PRSCRIPT'
+    #!/bin/sh
+    set -e
+    : "${AGENTDECK_GITHUB_TOKEN:?AGENTDECK_GITHUB_TOKEN is not set}"
+    owner="__OWNER__"
+    repo="__REPO_NAME__"
+    base="__BASE__"
+    branch="agentdeck/${AGENTDECK_ISSUE_IDENTIFIER}"
+    api="https://api.github.com/repos/$owner/$repo"
+    auth="Authorization: Bearer $AGENTDECK_GITHUB_TOKEN"
+    accept="Accept: application/vnd.github+json"
+
+    resp=$(curl -sS -H "$auth" -H "$accept" "$api/pulls?head=$owner:$branch&state=open")
+    num=$(printf '%s' "$resp" | grep -o '"number":[[:space:]]*[0-9][0-9]*' | head -1 | grep -o '[0-9][0-9]*' || true)
+
+    if [ -z "$num" ]; then
+      title=$(printf '%s' "${AGENTDECK_ISSUE_IDENTIFIER}: ${AGENTDECK_ISSUE_TITLE}" | tr '\n' ' ' | sed 's/\\/\\\\/g; s/"/\\"/g')
+      resp=$(curl -sS -X POST -H "$auth" -H "$accept" -H "X-GitHub-Api-Version: 2022-11-28" "$api/pulls" \
+        -d "{\"title\":\"$title\",\"head\":\"$branch\",\"base\":\"$base\",\"body\":\"Closes ${AGENTDECK_ISSUE_IDENTIFIER}\"}")
+      num=$(printf '%s' "$resp" | grep -o '"number":[[:space:]]*[0-9][0-9]*' | head -1 | grep -o '[0-9][0-9]*' || true)
+    fi
+
+    if [ -z "$num" ]; then
+      echo "创建 PR 失败：$resp" >&2
+      exit 1
+    fi
+
+    mkdir -p .agentdeck
+    printf '{"pr_number":%s,"owner":"%s","repo":"%s","branch":"%s","pushed_at":"%s"}\n' \
+      "$num" "$owner" "$repo" "$branch" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > .agentdeck/scm.json
+    echo "PR #$num 已创建或复用：$branch"
+    PRSCRIPT
+    chmod +x .agentdeck/create-pr.sh
   before_run: |
     git fetch origin __BASE__
     git checkout -B "agentdeck/${AGENTDECK_ISSUE_IDENTIFIER}" "origin/__BASE__"
@@ -110,21 +144,10 @@ notifications:
    git push -u origin HEAD
    ```
 
-4. 创建 PR，base 是 `__BASE__`：
+4. 创建 PR 并登记 PR 坐标（脚本会调用 GitHub API，已经配好 token）：
 
    ```sh
-   gh pr create --base __BASE__ --head "agentdeck/{{ .issue.identifier }}" \
-     --title "{{ .issue.identifier }}: {{ .issue.title }}" \
-     --body "Closes {{ .issue.identifier }}"
-   ```
-
-5. 把 PR 坐标写入 `.agentdeck/scm.json`，CI 和 review 反馈依赖它：
-
-   ```sh
-   mkdir -p .agentdeck
-   num=$(gh pr view "agentdeck/{{ .issue.identifier }}" --json number -q .number)
-   printf '{"pr_number":%s,"owner":"__OWNER__","repo":"__REPO_NAME__","branch":"agentdeck/{{ .issue.identifier }}","pushed_at":"%s"}\n' \
-     "$num" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > .agentdeck/scm.json
+   ./.agentdeck/create-pr.sh
    ```
 
 6. 如果无法继续，按提示把原因写进 `.agentdeck/status`（`blocked` / `needs-human-review` / `no-change-needed`）。
