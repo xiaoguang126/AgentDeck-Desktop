@@ -920,3 +920,22 @@ table.runs tbody tr:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.mode-switch {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 9px;
+  background: #0d1219;
+  border: 1px solid var(--border);
+  margin-bottom: 14px;
+}
+.mode {
+  padding: 6px 12px;
+  border-radius: 7px;
+  color: var(--muted);
+  font-weight: 550;
+}
+.mode.active {
+  background: var(--panel-hover);
+  color: var(--text);
+}

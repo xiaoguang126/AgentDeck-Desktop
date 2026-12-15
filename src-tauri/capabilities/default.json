@@ -2,7 +2,10 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Capabilities for the Sortie Desktop window",
-  "windows": ["main", "dashboard-*"],
+  "windows": [
+    "main",
+    "dashboard-*"
+  ],
   "permissions": [
     "core:default",
     "core:window:allow-show",
@@ -12,6 +15,7 @@
     "notification:default",
     "dialog:default",
     "opener:default",
-    "autostart:default"
+    "autostart:default",
+    "core:path:default"
   ]
 }

@@ -2,6 +2,7 @@ use crate::config::{self, AppConfig, Project};
 use crate::dingtalk;
 use crate::relay;
 use crate::engine_api;
+use crate::project_template::{self, NewProjectInput};
 use crate::state::AppState;
 use crate::supervisor::{self, LogLine, ProjectStatus};
 use serde::Serialize;
@@ -22,6 +23,14 @@ pub struct EngineInfo {
 pub struct RelayInfo {
     pub port: u16,
     pub running: bool,
+}
+
+#[derive(Serialize)]
+pub struct CreateProjectResult {
+    pub project: Project,
+    pub warnings: Vec<String>,
+    pub validation: String,
+    pub valid: bool,
 }
 
 fn new_id() -> String {
@@ -172,6 +181,181 @@ pub async fn add_project(
     }
     let _ = app.emit("config-changed", ());
     Ok(project)
+}
+
+fn validate_repo(repo: &str) -> Result<(), String> {
+    let (owner, name) = repo
+        .split_once('/')
+        .ok_or_else(|| "仓库要写成 owner/repo".to_string())?;
+    let ok = |part: &str| {
+        !part.is_empty()
+            && part
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    };
+    if !ok(owner) || !ok(name) {
+        return Err("仓库要写成 owner/repo，只允许字母、数字、-、_、.".to_string());
+    }
+    Ok(())
+}
+
+fn validate_label(label: &str, field: &str) -> Result<(), String> {
+    if label.trim().is_empty() || label.chars().any(|c| c.is_whitespace()) {
+        return Err(format!("{field}不能为空，也不能包含空格"));
+    }
+    Ok(())
+}
+
+async fn validate_workflow(state: &AppState, path: &std::path::Path) -> (bool, String) {
+    let configured = state.config.read().await.engine_path.clone();
+    let binary = match supervisor::resolve_engine(&configured) {
+        Ok(binary) => binary,
+        Err(e) => return (false, e),
+    };
+    match tokio::process::Command::new(binary)
+        .arg("validate")
+        .arg(path)
+        .output()
+        .await
+    {
+        Ok(output) => {
+            let mut text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            let err = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            if !err.is_empty() {
+                if !text.is_empty() {
+                    text.push('\n');
+                }
+                text.push_str(&err);
+            }
+            (output.status.success(), text)
+        }
+        Err(e) => (false, format!("无法运行引擎校验：{e}")),
+    }
+}
+
+#[tauri::command]
+pub async fn preview_project(
+    state: State<'_, AppState>,
+    input: NewProjectInput,
+) -> Result<String, String> {
+    let relay_port = state.config.read().await.relay_port;
+    Ok(project_template::render(
+        &input,
+        "preview",
+        "~/AgentDeck/workspaces/preview",
+        relay_port,
+    ))
+}
+
+#[tauri::command]
+pub async fn create_project(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    input: NewProjectInput,
+) -> Result<CreateProjectResult, String> {
+    validate_repo(&input.repo)?;
+    validate_label(&input.status_todo, "待办状态")?;
+    validate_label(&input.status_doing, "进行中状态")?;
+    validate_label(&input.status_review, "评审状态")?;
+    validate_label(&input.status_done, "完成状态")?;
+    validate_port(input.port)?;
+
+    let dir = std::path::PathBuf::from(input.directory.trim());
+    if !dir.is_absolute() {
+        return Err("项目目录需要是绝对路径".to_string());
+    }
+    let workflow_path = dir.join("WORKFLOW.md");
+    if workflow_path.exists() {
+        return Err(format!(
+            "{} 已存在，请换一个目录，或用「导入已有 WORKFLOW.md」",
+            workflow_path.display()
+        ));
+    }
+
+    let mut cfg = state.config.read().await.clone();
+    ensure_unique_port(&cfg, input.port, None)?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("无法创建目录 {}: {e}", dir.display()))?;
+
+    let project_id = new_id();
+    let home = dirs::home_dir().ok_or_else(|| "找不到用户目录".to_string())?;
+    let workspace_root = home
+        .join("AgentDeck")
+        .join("workspaces")
+        .join(&project_id)
+        .to_string_lossy()
+        .to_string();
+
+    let rendered = project_template::render(&input, &project_id, &workspace_root, cfg.relay_port);
+    std::fs::write(&workflow_path, rendered).map_err(|e| format!("写入 WORKFLOW.md 失败：{e}"))?;
+
+    let token = input
+        .token
+        .as_deref()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(str::to_string);
+    let mut warnings = Vec::new();
+
+    if let Some(token) = token.as_deref() {
+        let env_path = dir.join(".env");
+        let mut content = std::fs::read_to_string(&env_path).unwrap_or_default();
+        for key in ["AGENTDECK_GITHUB_TOKEN", "GH_TOKEN"] {
+            let has = content.lines().any(|line| line.starts_with(&format!("{key}=")));
+            if !has {
+                if !content.is_empty() && !content.ends_with('\n') {
+                    content.push('\n');
+                }
+                content.push_str(&format!("{key}={token}\n"));
+            }
+        }
+        std::fs::write(&env_path, content).map_err(|e| format!("写入 .env 失败：{e}"))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&env_path, std::fs::Permissions::from_mode(0o600));
+        }
+
+        if input.create_labels {
+            warnings.extend(
+                project_template::ensure_labels(&state.client, token, &input.repo, &input).await,
+            );
+        }
+    } else {
+        warnings.push(
+            "没有填写 GitHub Token：引擎和 gh 需要 AGENTDECK_GITHUB_TOKEN / GH_TOKEN 才能拉取私有仓库、推送和创建 PR。"
+                .to_string(),
+        );
+    }
+
+    let project = Project {
+        id: project_id,
+        name: if input.name.trim().is_empty() {
+            input.repo.split('/').next_back().unwrap_or("项目").to_string()
+        } else {
+            input.name.trim().to_string()
+        },
+        workflow_path: workflow_path.to_string_lossy().to_string(),
+        port: input.port,
+        env_file: None,
+        auto_start: false,
+    };
+
+    cfg.projects.push(project.clone());
+    config::save(&cfg)?;
+    {
+        let mut guard = state.config.write().await;
+        *guard = cfg;
+    }
+
+    let (valid, validation) = validate_workflow(&state, &workflow_path).await;
+    let _ = app.emit("config-changed", ());
+
+    Ok(CreateProjectResult {
+        project,
+        warnings,
+        validation,
+        valid,
+    })
 }
 
 #[tauri::command]

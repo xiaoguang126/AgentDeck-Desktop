@@ -1,7 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   AppConfig,
+  CreateProjectResult,
   LogLine,
+  NewProjectInput,
   Project,
   ProjectStatus,
   RunsResponse,
@@ -15,6 +17,10 @@ export const api = {
   detectEngine: () => invoke<EngineInfo>("detect_engine"),
   addProject: (name: string, workflowPath: string, port: number) =>
     invoke<Project>("add_project", { name, workflowPath, port }),
+  createProject: (input: NewProjectInput) =>
+    invoke<CreateProjectResult>("create_project", { input }),
+  previewProject: (input: NewProjectInput) =>
+    invoke<string>("preview_project", { input }),
   updateProject: (project: Project) => invoke<void>("update_project", { project }),
   removeProject: (projectId: string) => invoke<void>("remove_project", { projectId }),
   startProject: (projectId: string) => invoke<number>("start_project", { projectId }),

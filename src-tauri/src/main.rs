@@ -3,6 +3,7 @@
 mod commands;
 mod config;
 mod dingtalk;
+mod project_template;
 mod relay;
 mod engine_api;
 mod state;
@@ -83,6 +84,8 @@ fn main() {
             commands::save_config,
             commands::detect_engine,
             commands::add_project,
+            commands::create_project,
+            commands::preview_project,
             commands::update_project,
             commands::remove_project,
             commands::start_project,

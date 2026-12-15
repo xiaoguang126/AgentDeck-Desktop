@@ -143,3 +143,26 @@ export type RunsResponse = {
   runs?: Run[];
   next_cursor?: number | null;
 };
+
+export type NewProjectInput = {
+  name: string;
+  repo: string;
+  directory: string;
+  base_branch: string;
+  agent_kind: string;
+  max_concurrent: number;
+  port: number;
+  status_todo: string;
+  status_doing: string;
+  status_review: string;
+  status_done: string;
+  token?: string | null;
+  create_labels: boolean;
+};
+
+export type CreateProjectResult = {
+  project: Project;
+  warnings: string[];
+  validation: string;
+  valid: boolean;
+};
