@@ -22,6 +22,7 @@ export type AppConfig = {
   notify_os: boolean;
   engine_path: string;
   autostart: boolean;
+  github_token: string;
 };
 
 export type ProjectStatus = {

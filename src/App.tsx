@@ -509,6 +509,7 @@ export default function App() {
       {showAdd && (
         <AddProject
           defaultPort={7678 + config.projects.length}
+          defaultToken={config.github_token || ""}
           onClose={() => setShowAdd(false)}
           onCreated={async (project) => {
             setShowAdd(false);

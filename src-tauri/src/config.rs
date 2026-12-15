@@ -80,6 +80,9 @@ pub struct AppConfig {
     pub engine_path: String,
     #[serde(default)]
     pub autostart: bool,
+    /// Last GitHub token entered in the new-project dialog; pre-filled there.
+    #[serde(default)]
+    pub github_token: String,
 }
 
 impl Default for AppConfig {
@@ -91,6 +94,7 @@ impl Default for AppConfig {
             notify_os: true,
             engine_path: default_engine_path(),
             autostart: false,
+            github_token: String::new(),
         }
     }
 }
@@ -158,7 +162,14 @@ pub fn save(cfg: &AppConfig) -> Result<(), String> {
     let dir = config_dir();
     fs::create_dir_all(&dir).map_err(|e| format!("无法创建配置目录 {}: {e}", dir.display()))?;
     let raw = serde_json::to_string_pretty(cfg).map_err(|e| e.to_string())?;
-    fs::write(config_path(), raw).map_err(|e| format!("无法写入配置: {e}"))
+    let path = config_path();
+    fs::write(&path, raw).map_err(|e| format!("无法写入配置: {e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o600));
+    }
+    Ok(())
 }
 
 /// Directory that holds the workflow file; the engine runs with this as its cwd.

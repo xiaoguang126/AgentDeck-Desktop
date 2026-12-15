@@ -337,6 +337,10 @@ pub async fn create_project(
     }
 
     let env_path = dir.join(".env");
+    if let Some(token) = token.as_deref() {
+        cfg.github_token = token.to_string();
+    }
+
     let project = Project {
         id: project_id,
         name: if input.name.trim().is_empty() {

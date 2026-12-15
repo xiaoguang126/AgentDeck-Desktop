@@ -7,6 +7,7 @@ import { CloseIcon, CopyIcon } from "./Icons";
 
 type Props = {
   defaultPort: number;
+  defaultToken: string;
   onClose: () => void;
   onCreated: (project: Project) => void;
   onToast: (text: string, kind?: "ok" | "err") => void;
@@ -19,7 +20,7 @@ const DEFAULTS = {
   status_done: "status:done",
 };
 
-export function AddProject({ defaultPort, onClose, onCreated, onToast }: Props) {
+export function AddProject({ defaultPort, defaultToken, onClose, onCreated, onToast }: Props) {
   const [mode, setMode] = useState<"new" | "import">("new");
   const [home, setHome] = useState("");
   const [busy, setBusy] = useState(false);
@@ -30,7 +31,7 @@ export function AddProject({ defaultPort, onClose, onCreated, onToast }: Props) 
   const [repo, setRepo] = useState("");
   const [directory, setDirectory] = useState("");
   const [baseBranch, setBaseBranch] = useState("main");
-  const [token, setToken] = useState("");
+  const [token, setToken] = useState(defaultToken);
   const [agentKind, setAgentKind] = useState("opencode");
   const [concurrency, setConcurrency] = useState(2);
   const [port, setPort] = useState(defaultPort);
