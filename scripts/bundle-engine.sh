@@ -102,6 +102,8 @@ if [ "${AGENTDECK_UNIVERSAL-}" = "1" ]; then
   fi
 
   lipo -create "$tmp/$arm" "$tmp/$intel" -output "$out_dir/agentdeck-universal-apple-darwin"
+  codesign --force --sign - "$out_dir/agentdeck-universal-apple-darwin" >/dev/null 2>&1 || \
+    info "warning: could not ad-hoc sign the universal engine"
   cp "$tmp/$arm" "$out_dir/$arm"
   cp "$tmp/$intel" "$out_dir/$intel"
   chmod +x "$out_dir"/agentdeck-*
