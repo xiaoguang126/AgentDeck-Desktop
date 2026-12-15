@@ -165,6 +165,7 @@ notifications:
    ```
 
 6. 如果无法继续，按提示把原因写进 `.agentdeck/status`（`blocked` / `needs-human-review` / `no-change-needed`）。
+7. 面向人的说明用中文写：`.agentdeck/status` 的原因、给评审人的交付摘要、PR 描述都用中文；代码和提交信息保持仓库现有习惯。
 "#;
 
 pub fn render(

@@ -24,6 +24,57 @@ fn str_field<'a>(payload: &'a Value, key: &str) -> &'a str {
     payload.get(key).and_then(|v| v.as_str()).unwrap_or("")
 }
 
+fn translate_reason(reason: &str) -> &str {
+    match reason {
+        "blocked" => "阻塞，需要人工介入",
+        "needs-human-review" => "需要人工评审",
+        "no-change-needed" => "无需改动",
+        other => other,
+    }
+}
+
+/// The engine renders its notification bodies in English; translate the
+/// fixed phrases so the DingTalk message reads in Chinese.
+pub fn translate_body(body: &str) -> String {
+    let mut lines = Vec::new();
+    for line in body.lines() {
+        let translated = if let Some(rest) = line.strip_prefix("AgentDeck session completed (agent signaled: ") {
+            let reason = rest.trim_end_matches(").").trim_end_matches(')');
+            format!("会话结束（agent 报告：{}）", translate_reason(reason))
+        } else if line == "AgentDeck session completed." {
+            "会话完成。".to_string()
+        } else if line == "AgentDeck session completed (re-queuing)." {
+            "会话完成（已重新排队）。".to_string()
+        } else if line == "AgentDeck session failed." {
+            "会话失败。".to_string()
+        } else if line == "AgentDeck session started." {
+            "会话开始。".to_string()
+        } else if let Some(value) = line.strip_prefix("Duration: ") {
+            format!("用时：{value}")
+        } else if let Some(value) = line.strip_prefix("Turns: ") {
+            format!("轮次：{value}")
+        } else if line == "Retry: no (not retryable)" {
+            "不会重试（不可重试的错误）".to_string()
+        } else if let Some(value) = line.strip_prefix("Retry: yes (attempt ") {
+            format!("将重试（第 {} 次）", value.trim_end_matches(')'))
+        } else if line == "CI fix retries exhausted" {
+            "CI 修复次数已用尽".to_string()
+        } else if line == "Manual intervention required." {
+            "需要人工介入。".to_string()
+        } else if let Some(value) = line.strip_prefix("Failing checks: ") {
+            format!("失败检查：{value}")
+        } else if line.starts_with("Review fix continuation turns exhausted for PR #") {
+            line.replace("Review fix continuation turns exhausted for PR #", "PR #")
+                .replace(" on branch ", "（分支 ")
+                + "）的自动修复次数已用尽。"
+        } else {
+            line.to_string()
+        };
+        lines.push(translated);
+    }
+    lines.join("\n")
+}
+
 /// Build the title and the DingTalk markdown body for a webhook payload.
 pub fn build_message(payload: &Value, project_name: Option<&str>) -> (String, String) {
     let event = str_field(payload, "event_type");
@@ -34,14 +85,14 @@ pub fn build_message(payload: &Value, project_name: Option<&str>) -> (String, St
     let (emoji, label) = event_style(event);
     let title = format!("{emoji} {identifier} · {label}");
 
-    let body = str_field(payload, "body");
+    let body = translate_body(str_field(payload, "body"));
     let agent_text = str_field(payload, "agent_text");
     let agent = str_field(payload, "agent");
 
     let mut text = String::new();
     text.push_str(&format!("### {emoji} {identifier} · {label}\n\n"));
     if !body.is_empty() {
-        text.push_str(body);
+        text.push_str(&body);
         text.push('\n');
     }
     if !agent_text.is_empty() {
@@ -178,7 +229,8 @@ mod tests {
         let (title, text) = build_message(&payload(), Some("billing-api"));
         assert!(title.contains("PROJ-42"));
         assert!(title.contains("需要人工"));
-        assert!(text.contains("AgentDeck session completed"));
+        assert!(text.contains("会话结束"));
+        assert!(text.contains("用时：12m4s"));
         assert!(text.contains("> Which API should expose delete?"));
         assert!(text.contains("billing-api"));
         assert!(text.contains("第 2 次尝试"));
@@ -202,6 +254,20 @@ mod tests {
         let url = signed_url("https://example.com/robot?access_token=abc", "SEC123").unwrap();
         assert!(url.starts_with("https://example.com/robot?access_token=abc&timestamp="));
         assert!(url.contains("&sign="));
+    }
+
+    #[test]
+    fn translates_engine_bodies_to_chinese() {
+        let body = "AgentDeck session completed (agent signaled: needs-human-review).\nDuration: 7m30s\nTurns: 1";
+        let out = translate_body(body);
+        assert!(out.contains("需要人工评审"));
+        assert!(out.contains("用时：7m30s"));
+        assert!(out.contains("轮次：1"));
+        assert!(!out.contains("AgentDeck session"));
+
+        let failed = translate_body("AgentDeck session failed.\nDuration: 3s\nRetry: yes (attempt 2)");
+        assert!(failed.contains("会话失败"));
+        assert!(failed.contains("将重试（第 2 次）"));
     }
 
     #[test]
