@@ -687,6 +687,124 @@ pub fn open_dashboard_for(app: &AppHandle, project: &Project) -> Result<(), Stri
     Ok(())
 }
 
+fn expand_home(value: &str) -> std::path::PathBuf {
+    if let Some(rest) = value.strip_prefix("~/") {
+        if let Some(home) = dirs::home_dir() {
+            return home.join(rest);
+        }
+    }
+    std::path::PathBuf::from(value)
+}
+
+/// The per-issue workspace directory, from `workspace.root` in WORKFLOW.md.
+fn workspace_dir(project: &Project, identifier: &str) -> std::path::PathBuf {
+    let workflow = std::path::Path::new(&project.workflow_path);
+    let root = crate::workflow_edit::workspace_root(workflow)
+        .map(|root| {
+            let expanded = expand_home(root.trim());
+            if expanded.is_absolute() {
+                expanded
+            } else {
+                workflow
+                    .parent()
+                    .unwrap_or_else(|| std::path::Path::new("."))
+                    .join(expanded)
+            }
+        })
+        .unwrap_or_else(|| {
+            dirs::home_dir()
+                .unwrap_or_default()
+                .join("AgentDeck")
+                .join("workspaces")
+                .join(&project.id)
+        });
+    root.join(identifier)
+}
+
+fn shell_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+fn apple_script_quote(value: &str) -> String {
+    value.replace('\\', "\\\\").replace('"', "\\\"")
+}
+
+fn opencode_desktop_installed() -> bool {
+    let mut candidates = vec![std::path::PathBuf::from("/Applications/OpenCode.app")];
+    if let Some(home) = dirs::home_dir() {
+        candidates.push(home.join("Applications").join("OpenCode.app"));
+    }
+    candidates.iter().any(|path| path.is_dir())
+}
+
+#[derive(Serialize)]
+pub struct OpenInOpenCodeResult {
+    pub target: String,
+    pub session_id: Option<String>,
+    pub workspace: String,
+}
+
+#[tauri::command]
+pub async fn open_in_opencode(
+    state: State<'_, AppState>,
+    project_id: String,
+    issue_identifier: String,
+) -> Result<OpenInOpenCodeResult, String> {
+    let project = project_by_id(&state, &project_id).await?;
+    let dir = workspace_dir(&project, &issue_identifier);
+    if !dir.is_dir() {
+        return Err(format!("找不到该 issue 的工作区：{}", dir.display()));
+    }
+    let workspace = dir.to_string_lossy().to_string();
+    let session = engine_api::latest_session(&state.client, project.port, &issue_identifier).await;
+
+    if opencode_desktop_installed() {
+        let url = match session.as_deref() {
+            Some(id) => format!("opencode://session/{id}"),
+            None => format!(
+                "opencode://open-project?directory={}",
+                urlencoding::encode(&workspace)
+            ),
+        };
+        std::process::Command::new("open")
+            .arg(&url)
+            .status()
+            .map_err(|e| format!("打开 OpenCode 桌面版失败：{e}"))?;
+        return Ok(OpenInOpenCodeResult {
+            target: "desktop".to_string(),
+            session_id: session,
+            workspace,
+        });
+    }
+
+    let binary = supervisor::resolve_binary("opencode").ok_or_else(|| {
+        "没有找到 OpenCode：请安装桌面版，或把 opencode 加入 PATH".to_string()
+    })?;
+    let mut command = format!(
+        "cd {} && {}",
+        shell_quote(&workspace),
+        shell_quote(&binary.to_string_lossy())
+    );
+    if let Some(id) = session.as_deref() {
+        command.push_str(&format!(" --session {id}"));
+    }
+    let script = format!(
+        "tell application \"Terminal\" to do script \"{}\"",
+        apple_script_quote(&command)
+    );
+    std::process::Command::new("osascript")
+        .arg("-e")
+        .arg(script)
+        .status()
+        .map_err(|e| format!("打开终端失败：{e}"))?;
+
+    Ok(OpenInOpenCodeResult {
+        target: "tui".to_string(),
+        session_id: session,
+        workspace,
+    })
+}
+
 #[tauri::command]
 pub async fn open_url(app: AppHandle, url: String) -> Result<(), String> {
     app.opener()
@@ -768,4 +886,43 @@ pub async fn create_issue(
         },
     )
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn project_with(workflow_path: std::path::PathBuf) -> Project {
+        Project {
+            id: "p1".to_string(),
+            name: "test".to_string(),
+            workflow_path: workflow_path.to_string_lossy().to_string(),
+            port: 7678,
+            env_file: None,
+            auto_start: false,
+            repo: String::new(),
+            base_branch: String::new(),
+        }
+    }
+
+    #[test]
+    fn quotes_shell_values() {
+        assert_eq!(shell_quote("plain"), "'plain'");
+        assert_eq!(shell_quote("a'b"), "'a'\\''b'");
+    }
+
+    #[test]
+    fn resolves_the_issue_workspace_from_workspace_root() {
+        let dir = std::env::temp_dir().join(format!("agentdeck-ws-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let workflow = dir.join("WORKFLOW.md");
+        std::fs::write(
+            &workflow,
+            format!("---\nworkspace:\n  root: {}\n---\nprompt\n", dir.display()),
+        )
+        .unwrap();
+        let project = project_with(workflow);
+        assert_eq!(workspace_dir(&project, "21"), dir.join("21"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

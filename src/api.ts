@@ -7,6 +7,7 @@ import type {
   LogLine,
   ModelsInfo,
   NewProjectInput,
+  OpenInOpenCodeResult,
   Project,
   ProjectStatus,
   RunsResponse,
@@ -46,6 +47,8 @@ export const api = {
   getLogs: (projectId: string, limit = 800) =>
     invoke<LogLine[]>("get_logs", { projectId, limit }),
   openDashboard: (projectId: string) => invoke<void>("open_dashboard", { projectId }),
+  openInOpenCode: (projectId: string, issueIdentifier: string) =>
+    invoke<OpenInOpenCodeResult>("open_in_opencode", { projectId, issueIdentifier }),
   openUrl: (url: string) => invoke<void>("open_url", { url }),
   testDingTalk: () => invoke<string>("test_dingtalk"),
   relayInfo: () => invoke<{ port: number; running: boolean }>("relay_info"),

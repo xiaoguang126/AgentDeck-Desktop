@@ -1,6 +1,6 @@
 import type { Run, EngineState } from "../types";
 import { clock, compactNumber, duration, money, relativeTime, runStatusLabel, severityTone } from "../format";
-import { ExternalIcon } from "./Icons";
+import { ExternalIcon, TerminalIcon } from "./Icons";
 
 type Props = {
   state: EngineState | null;
@@ -9,9 +9,18 @@ type Props = {
   connError: string | null;
   onOpenUrl: (url: string) => void;
   onOpenDashboard: () => void;
+  onOpenInOpenCode: (identifier: string) => void;
 };
 
-export function Overview({ state, runs, running, connError, onOpenUrl, onOpenDashboard }: Props) {
+export function Overview({
+  state,
+  runs,
+  running,
+  connError,
+  onOpenUrl,
+  onOpenDashboard,
+  onOpenInOpenCode,
+}: Props) {
   if (!running) {
     return (
       <div className="empty">
@@ -155,6 +164,15 @@ export function Overview({ state, runs, running, connError, onOpenUrl, onOpenDas
                     </div>
                   </div>
                   <div className="row">
+                    {item.issue_identifier && (
+                      <button
+                        className="btn sm"
+                        onClick={() => onOpenInOpenCode(item.issue_identifier!)}
+                      >
+                        <TerminalIcon size={12} />
+                        OpenCode 继续
+                      </button>
+                    )}
                     {item.action?.kind === "open_issue" && item.action.url && (
                       <button
                         className="btn sm"
@@ -186,12 +204,13 @@ export function Overview({ state, runs, running, connError, onOpenUrl, onOpenDas
                 <th>Token</th>
                 <th>花费</th>
                 <th>完成时间</th>
+                <th />
               </tr>
             </thead>
             <tbody>
               {runs.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="field-hint">
+                  <td colSpan={8} className="field-hint">
                     还没有运行记录。
                   </td>
                 </tr>
@@ -217,6 +236,16 @@ export function Overview({ state, runs, running, connError, onOpenUrl, onOpenDas
                     <td className="mono">{compactNumber(run.tokens?.total_tokens)}</td>
                     <td className="mono">{money(run.estimated_cost_usd)}</td>
                     <td className="field-hint">{clock(run.completed_at)}</td>
+                    <td>
+                      <button
+                        className="btn sm ghost"
+                        title="在 OpenCode 中打开这个 issue 的工作区"
+                        onClick={() => onOpenInOpenCode(run.issue_identifier)}
+                      >
+                        <TerminalIcon size={12} />
+                        打开
+                      </button>
+                    </td>
                   </tr>
                 );
               })}

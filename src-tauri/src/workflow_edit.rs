@@ -137,6 +137,12 @@ fn parse_u64(value: &str) -> Option<u64> {
     value.trim().parse().ok()
 }
 
+pub fn workspace_root(path: &Path) -> Option<String> {
+    let text = fs::read_to_string(path).ok()?;
+    let lines: Vec<String> = text.lines().map(str::to_string).collect();
+    get_key(&lines, &["workspace"], "root")
+}
+
 pub fn read_settings(path: &Path) -> WorkflowSettings {
     let Ok(text) = fs::read_to_string(path) else {
         return WorkflowSettings::default();

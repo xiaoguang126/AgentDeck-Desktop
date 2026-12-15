@@ -44,3 +44,26 @@ pub async fn health(client: &reqwest::Client, port: u16) -> bool {
         Ok(resp) if resp.status().is_success()
     )
 }
+
+/// The agent session of the issue's newest recorded run, when the engine is up.
+pub async fn latest_session(
+    client: &reqwest::Client,
+    port: u16,
+    identifier: &str,
+) -> Option<String> {
+    let path = format!(
+        "/api/v1/runs?issue={}&limit=10",
+        urlencoding::encode(identifier)
+    );
+    let value = get_json(client, port, &path).await.ok()?;
+    value
+        .get("runs")?
+        .as_array()?
+        .iter()
+        .find_map(|run| {
+            run.get("session_id")
+                .and_then(|value| value.as_str())
+                .filter(|id| !id.is_empty())
+                .map(str::to_string)
+        })
+}

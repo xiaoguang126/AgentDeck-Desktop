@@ -202,3 +202,9 @@ export type WorkflowSettings = {
   max_concurrent_agents: number | null;
   max_daily_cost_usd: number | null;
 };
+
+export type OpenInOpenCodeResult = {
+  target: string;
+  session_id: string | null;
+  workspace: string;
+};

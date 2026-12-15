@@ -105,6 +105,7 @@ fn main() {
             commands::get_logs,
             commands::open_dashboard,
             commands::open_url,
+            commands::open_in_opencode,
             commands::test_dingtalk,
             commands::relay_info,
             commands::set_autostart,

@@ -234,6 +234,21 @@ export default function App() {
     }
   };
 
+  const openInOpenCode = async (identifier: string) => {
+    if (!selectedProject) return;
+    try {
+      const result = await api.openInOpenCode(selectedProject.id, identifier);
+      toast(
+        result.target === "desktop"
+          ? `已在 OpenCode 桌面版打开 #${identifier}`
+          : `已在终端打开 #${identifier}`,
+        "ok",
+      );
+    } catch (e) {
+      toast(String(e), "err");
+    }
+  };
+
   const openDashboard = () => {
     const project = selectedProject || config?.projects[0];
     if (!project) {
@@ -435,6 +450,7 @@ export default function App() {
                   connError={connError}
                   onOpenUrl={(url) => runAction(() => api.openUrl(url))}
                   onOpenDashboard={openDashboard}
+                  onOpenInOpenCode={openInOpenCode}
                 />
               ) : (
                 <Logs logs={logs} onCopy={(text) => {
