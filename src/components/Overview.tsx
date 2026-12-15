@@ -1,9 +1,9 @@
-import type { Run, SortieState } from "../types";
+import type { Run, EngineState } from "../types";
 import { clock, compactNumber, duration, money, relativeTime, runStatusLabel, severityTone } from "../format";
 import { ExternalIcon } from "./Icons";
 
 type Props = {
-  state: SortieState | null;
+  state: EngineState | null;
   runs: Run[];
   running: boolean;
   connError: string | null;
@@ -16,7 +16,7 @@ export function Overview({ state, runs, running, connError, onOpenUrl, onOpenDas
     return (
       <div className="empty">
         <div className="empty-card">
-          <h2>Sortie 未运行</h2>
+          <h2>服务未运行</h2>
           <p>点击右上角的「启动」后，这里会显示运行中的会话、重试队列和需要人工处理的事项。</p>
         </div>
       </div>
@@ -27,7 +27,7 @@ export function Overview({ state, runs, running, connError, onOpenUrl, onOpenDas
     return (
       <div className="empty">
         <div className="empty-card">
-          <h2>正在连接 sortie…</h2>
+          <h2>正在连接引擎…</h2>
           <p>{connError || "进程已启动，正在等待 HTTP 服务就绪。"}</p>
         </div>
       </div>
@@ -70,7 +70,7 @@ export function Overview({ state, runs, running, connError, onOpenUrl, onOpenDas
           <span className="section-title">运行中的会话</span>
           <span className="field-hint">
             {state.workflow?.project ? `${state.workflow.project} · ` : ""}
-            sortie {state.version || ""}
+            引擎 v{state.version || ""}
           </span>
         </div>
         <div className="card">

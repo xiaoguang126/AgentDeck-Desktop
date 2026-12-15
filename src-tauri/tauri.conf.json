@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Sortie Desktop",
+  "productName": "AgentDeck",
   "version": "0.1.0",
-  "identifier": "com.sortie.desktop",
+  "identifier": "com.xiaoguang126.agentdeck",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Sortie Desktop",
+        "title": "AgentDeck",
         "width": 1200,
         "height": 800,
         "minWidth": 940,
@@ -37,8 +37,8 @@
       "icons/icon.ico"
     ],
     "category": "DeveloperTool",
-    "shortDescription": "Sortie dashboard and DingTalk notifier",
-    "longDescription": "A desktop companion for Sortie: start and stop workflows, watch sessions and spend, and receive DingTalk or system notifications when an agent finishes, fails, or needs a human.",
+    "shortDescription": "Agent progress dashboard and DingTalk notifier",
+    "longDescription": "Start and stop agent workflows, watch sessions and spend, and receive DingTalk or system notifications when a task finishes, fails, or needs a human.",
     "macOS": {
       "minimumSystemVersion": "11.0"
     }

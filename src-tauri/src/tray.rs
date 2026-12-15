@@ -14,7 +14,9 @@ fn show_main(app: &AppHandle) {
 }
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
-    let show = MenuItem::with_id(app, "show", "打开 Sortie Desktop", true, None::<&str>)?;
+    let name = app.package_info().name.clone();
+    let open_label = format!("打开 {name}");
+    let show = MenuItem::with_id(app, "show", open_label, true, None::<&str>)?;
     let dashboard = MenuItem::with_id(app, "dashboard", "打开完整看板", true, None::<&str>)?;
     let start_all_item = MenuItem::with_id(app, "start_all", "启动全部项目", true, None::<&str>)?;
     let stop_all_item = MenuItem::with_id(app, "stop_all", "停止全部项目", true, None::<&str>)?;
@@ -36,7 +38,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
 
     TrayIconBuilder::with_id("main-tray")
         .icon_templated(icon)
-        .tooltip("Sortie Desktop")
+        .tooltip(name)
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
@@ -48,7 +50,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
                     let project = state.config.read().await.projects.first().cloned();
                     if let Some(project) = project {
                         if let Err(e) = commands::open_dashboard_for(&app, &project) {
-                            eprintln!("sortie-desktop: {e}");
+                            eprintln!("agentdeck: {e}");
                         }
                     }
                 });
@@ -63,7 +65,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
                             if let Err(e) =
                                 supervisor::start(app.clone(), &state, &project).await
                             {
-                                eprintln!("sortie-desktop: start {}: {e}", project.name);
+                                eprintln!("agentdeck: start {}: {e}", project.name);
                             }
                         }
                     }

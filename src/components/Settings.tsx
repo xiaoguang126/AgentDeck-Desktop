@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { AppConfig, Project } from "../types";
 import { api } from "../api";
 import { BellIcon, CloseIcon, CopyIcon } from "./Icons";
+import { BRAND } from "../branding";
 
 type Props = {
   config: AppConfig;
@@ -141,26 +142,26 @@ export function Settings({ config, selectedProjectId, onClose, onSaved, onToast 
           <div className="field-group">
             <div className="field-group-title">运行</div>
             <div className="field-group-desc">
-              sortie 二进制、开机自启和本地通知服务。桌面版会用它来启动和停止项目。
+              引擎可执行文件、开机自启和本地通知服务。桌面版会用它来启动和停止项目。
             </div>
 
             <div className="field">
-              <label>sortie 路径</label>
+              <label>引擎路径（可选）</label>
               <div className="row">
                 <input
                   type="text"
                   style={{ flex: 1 }}
-                  value={draft.sortie_path}
-                  onChange={(e) => setDraft({ ...draft, sortie_path: e.target.value })}
+                  value={draft.engine_path}
+                  onChange={(e) => setDraft({ ...draft, engine_path: e.target.value })}
                 />
                 <button
                   className="btn sm"
                   onClick={async () => {
-                    const info = await api.detectSortie();
+                    const info = await api.detectEngine();
                     if (info.found) {
-                      onToast(`已找到 ${info.path}${info.version ? `（${info.version}）` : ""}`, "ok");
+                      onToast(`已找到引擎${info.version ? `（${info.version}）` : ""}`, "ok");
                     } else {
-                      onToast(info.error || "未找到 sortie", "err");
+                      onToast(info.error || "未找到引擎", "err");
                     }
                   }}
                 >
@@ -168,7 +169,7 @@ export function Settings({ config, selectedProjectId, onClose, onSaved, onToast 
                 </button>
               </div>
               <div className="field-hint">
-                默认填 sortie 即可，会依次在 ~/.local/bin、/opt/homebrew/bin 等位置查找。
+                一般留空即可，会依次在 ~/.local/bin、/opt/homebrew/bin 等常见位置查找。
               </div>
             </div>
 
@@ -204,7 +205,7 @@ export function Settings({ config, selectedProjectId, onClose, onSaved, onToast 
               />
               <span className="toggle-text">
                 <div className="toggle-title">登录时自动启动</div>
-                <div className="toggle-desc">开机后自动打开 Sortie Desktop。</div>
+                <div className="toggle-desc">开机后自动打开 {BRAND.name}。</div>
               </span>
             </label>
           </div>
@@ -319,7 +320,7 @@ export function Settings({ config, selectedProjectId, onClose, onSaved, onToast 
             <div className="field-group-title">接入到 WORKFLOW.md</div>
             <div className="field-group-desc">
               把下面这段加到 {selectedProject ? selectedProject.name : "项目"} 的 WORKFLOW.md 末尾（和 tracker、agent
-              同级）。sortie 会用它把事件推给桌面版，再由桌面版转成钉钉消息。
+              同级）。引擎会用它把事件推给桌面版，再由桌面版转成钉钉消息。
             </div>
             <div className="row" style={{ marginBottom: 10 }}>
               <span className={`pill ${relay?.running ? "ok" : "err"}`}>

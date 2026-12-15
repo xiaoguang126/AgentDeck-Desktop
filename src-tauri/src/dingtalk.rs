@@ -16,7 +16,7 @@ pub fn event_style(event: &str) -> (&'static str, &'static str) {
         "budget.held" => ("💸", "预算拦截"),
         "auto_merge.merged" => ("🔀", "已自动合并"),
         e if e.starts_with("escalation.") => ("🚨", "升级处理"),
-        _ => ("🔔", "Sortie 通知"),
+        _ => ("🔔", "系统通知"),
     }
 }
 
@@ -29,7 +29,7 @@ pub fn build_message(payload: &Value, project_name: Option<&str>) -> (String, St
     let event = str_field(payload, "event_type");
     let identifier = {
         let id = str_field(payload, "identifier");
-        if id.is_empty() { "Sortie" } else { id }
+        if id.is_empty() { "任务" } else { id }
     };
     let (emoji, label) = event_style(event);
     let title = format!("{emoji} {identifier} · {label}");
@@ -139,11 +139,11 @@ pub async fn send(
     Ok(())
 }
 
-pub fn test_payload() -> Value {
+pub fn test_payload(product_name: &str) -> Value {
     json!({
         "notification_id": "test",
         "timestamp": chrono::Utc::now().to_rfc3339(),
-        "source": "sortie-desktop",
+        "source": "agentdeck",
         "issue_id": "test",
         "identifier": "DEMO-1",
         "dispatch_id": "",
@@ -152,7 +152,7 @@ pub fn test_payload() -> Value {
         "agent": "claude-code",
         "severity": "info",
         "title": "DEMO-1: session.completed",
-        "body": "这是一条来自 Sortie Desktop 的测试消息。\n如果你在钉钉群里看到了它，说明通知链路已经打通。",
+        "body": format!("这是一条来自 {product_name} 的测试消息。\n如果你在钉钉群里看到了它，说明通知链路已经打通。"),
         "event_type": "session.completed",
         "agent_text": ""
     })
@@ -168,7 +168,7 @@ mod tests {
             "event_type": "session.stopped",
             "agent": "claude-code",
             "attempt": 2,
-            "body": "Sortie session completed (agent signaled: blocked).\nDuration: 12m4s\nTurns: 7",
+            "body": "AgentDeck session completed (agent signaled: blocked).\nDuration: 12m4s\nTurns: 7",
             "agent_text": "Which API should expose delete?"
         })
     }
@@ -178,7 +178,7 @@ mod tests {
         let (title, text) = build_message(&payload(), Some("billing-api"));
         assert!(title.contains("PROJ-42"));
         assert!(title.contains("需要人工"));
-        assert!(text.contains("Sortie session completed"));
+        assert!(text.contains("AgentDeck session completed"));
         assert!(text.contains("> Which API should expose delete?"));
         assert!(text.contains("billing-api"));
         assert!(text.contains("第 2 次尝试"));
@@ -188,7 +188,7 @@ mod tests {
     fn unknown_event_still_formats() {
         let (title, text) = build_message(&json!({ "identifier": "X-1", "event_type": "custom" }), None);
         assert!(title.contains("X-1"));
-        assert!(text.contains("Sortie 通知"));
+        assert!(text.contains("系统通知"));
     }
 
     #[test]

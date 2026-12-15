@@ -14,6 +14,9 @@ pub struct LogLine {
     pub line: String,
 }
 
+/// Name of the orchestrator binary the app drives.
+const ENGINE_BINARY: &str = "agentdeck";
+
 pub struct ProcEntry {
     pub child: Child,
     pub pid: u32,
@@ -50,17 +53,21 @@ fn binary_candidates(configured: &str) -> Vec<PathBuf> {
     out
 }
 
-/// Resolve the sortie binary. GUI apps do not inherit the login shell PATH, so
+/// Resolve the engine binary. GUI apps do not inherit the login shell PATH, so
 /// well-known install locations are checked explicitly.
-pub fn resolve_sortie(configured: &str) -> Result<PathBuf, String> {
-    for candidate in binary_candidates(configured) {
+pub fn resolve_engine(configured: &str) -> Result<PathBuf, String> {
+    let name = if configured.trim().is_empty() {
+        ENGINE_BINARY
+    } else {
+        configured.trim()
+    };
+    for candidate in binary_candidates(name) {
         if candidate.is_file() {
             return Ok(candidate);
         }
     }
     Err(format!(
-        "找不到 sortie 可执行文件（尝试过 {configured} 及常见安装路径）。\
-         请先安装：curl -sSL https://get.sortie-ai.com/install.sh | sh，或在设置里填写完整路径。"
+        "找不到引擎可执行文件（尝试过 {name} 及常见安装路径）。请先安装引擎，或在设置里填写完整路径。"
     ))
 }
 
@@ -104,7 +111,7 @@ pub async fn start(
     if !std::path::Path::new(&project.workflow_path).is_file() {
         return Err(format!("找不到 workflow 文件：{}", project.workflow_path));
     }
-    // A stale sortie on the same port would make this one start without its
+    // A stale engine on the same port would make this one start without its
     // HTTP server, so refuse early with a clear message.
     if std::net::TcpStream::connect_timeout(
         &std::net::SocketAddr::from(([127, 0, 0, 1], project.port)),
@@ -113,12 +120,12 @@ pub async fn start(
     .is_ok()
     {
         return Err(format!(
-            "端口 {} 已被占用，可能已经有一个 sortie 在运行。请先停掉它，或在设置里换一个端口。",
+            "端口 {} 已被占用，可能已经有一个引擎实例在运行。请先停掉它，或在设置里换一个端口。",
             project.port
         ));
     }
     let cfg = state.config.read().await.clone();
-    let binary = resolve_sortie(&cfg.sortie_path)?;
+    let binary = resolve_engine(&cfg.engine_path)?;
 
     let mut cmd = tokio::process::Command::new(&binary);
     cmd.arg("--port").arg(project.port.to_string());
@@ -128,7 +135,7 @@ pub async fn start(
     cmd.arg(&project.workflow_path)
         .current_dir(config::project_dir(project))
         .env("PATH", child_path())
-        .env("SORTIE_DESKTOP", "1")
+        .env("AGENTDECK_DESKTOP", "1")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -136,7 +143,7 @@ pub async fn start(
 
     let mut child = cmd
         .spawn()
-        .map_err(|e| format!("启动 sortie 失败（{}）：{e}", binary.display()))?;
+        .map_err(|e| format!("启动引擎失败（{}）：{e}", binary.display()))?;
     let pid = child.id().unwrap_or(0);
 
     let stdout = child.stdout.take();
@@ -192,7 +199,7 @@ fn spawn_reader<R>(
                 Ok(Some(line)) => {
                     state.push_log(&project_id, stream, line.clone());
                     let _ = app.emit(
-                        "sortie-log",
+                        "engine-log",
                         serde_json::json!({
                             "project_id": project_id,
                             "stream": stream,
@@ -237,12 +244,12 @@ fn spawn_monitor(app: AppHandle, state: AppState, project_id: String) {
                     &project_id,
                     "system",
                     match code {
-                        Some(c) => format!("sortie 已退出（退出码 {c}）"),
-                        None => "sortie 已退出".to_string(),
+                        Some(c) => format!("引擎已退出（退出码 {c}）"),
+                        None => "引擎已退出".to_string(),
                     },
                 );
                 let _ = app.emit(
-                    "sortie-exit",
+                    "engine-exit",
                     serde_json::json!({ "project_id": project_id, "code": code }),
                 );
                 break;
@@ -259,7 +266,7 @@ pub fn stop(state: &AppState, project_id: &str) -> Result<(), String> {
             None => return Ok(()),
         }
     };
-    // SIGTERM lets sortie finish in-flight bookkeeping and close SQLite cleanly.
+    // SIGTERM lets the engine finish in-flight bookkeeping and close SQLite cleanly.
     let status = std::process::Command::new("kill")
         .arg("-TERM")
         .arg(pid.to_string())

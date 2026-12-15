@@ -20,7 +20,7 @@ export type AppConfig = {
   dingtalk: DingTalkConfig;
   relay_port: number;
   notify_os: boolean;
-  sortie_path: string;
+  engine_path: string;
   autostart: boolean;
 };
 
@@ -40,7 +40,7 @@ export type LogLine = {
   line: string;
 };
 
-export type SortieInfo = {
+export type EngineInfo = {
   found: boolean;
   path: string;
   version: string;
@@ -106,7 +106,7 @@ export type Counts = {
   attention?: number;
 };
 
-export type SortieState = {
+export type EngineState = {
   generated_at?: string;
   version?: string;
   started_at?: string;

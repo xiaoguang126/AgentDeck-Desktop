@@ -4,7 +4,7 @@ mod commands;
 mod config;
 mod dingtalk;
 mod relay;
-mod sortie_api;
+mod engine_api;
 mod state;
 mod supervisor;
 mod tray;
@@ -42,7 +42,7 @@ fn main() {
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 if let Err(e) = relay::start(handle).await {
-                    eprintln!("sortie-desktop: 本地通知转发启动失败: {e}");
+                    eprintln!("agentdeck: 本地通知转发启动失败: {e}");
                 }
             });
 
@@ -56,7 +56,7 @@ fn main() {
                 let projects = state.config.read().await.projects.clone();
                 for project in projects.into_iter().filter(|p| p.auto_start) {
                     if let Err(e) = supervisor::start(handle.clone(), &state, &project).await {
-                        eprintln!("sortie-desktop: 自动启动 {} 失败: {e}", project.name);
+                        eprintln!("agentdeck: 自动启动 {} 失败: {e}", project.name);
                     }
                 }
             });
@@ -74,7 +74,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::get_config,
             commands::save_config,
-            commands::detect_sortie,
+            commands::detect_engine,
             commands::add_project,
             commands::update_project,
             commands::remove_project,

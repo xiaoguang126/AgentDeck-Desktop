@@ -1,7 +1,7 @@
 use crate::config::{self, AppConfig, Project};
 use crate::dingtalk;
 use crate::relay;
-use crate::sortie_api;
+use crate::engine_api;
 use crate::state::AppState;
 use crate::supervisor::{self, LogLine, ProjectStatus};
 use serde::Serialize;
@@ -11,7 +11,7 @@ use tauri_plugin_autostart::ManagerExt as AutostartExt;
 use tauri_plugin_opener::OpenerExt;
 
 #[derive(Serialize)]
-pub struct SortieInfo {
+pub struct EngineInfo {
     pub found: bool,
     pub path: String,
     pub version: String,
@@ -63,7 +63,7 @@ pub async fn save_config(
     validate_port(config.relay_port)?;
     if config.projects.iter().any(|p| p.port == config.relay_port) {
         return Err(format!(
-            "通知转发端口 {} 与某个项目的 sortie 端口冲突，请换一个",
+            "通知转发端口 {} 与某个项目的引擎端口冲突，请换一个",
             config.relay_port
         ));
     }
@@ -77,7 +77,7 @@ pub async fn save_config(
 
     if old.relay_port != config.relay_port {
         if let Err(e) = relay::start(app.clone()).await {
-            eprintln!("sortie-desktop: relay restart failed: {e}");
+            eprintln!("agentdeck: relay restart failed: {e}");
             return Err(format!("通知转发服务启动失败：{e}"));
         }
     }
@@ -90,7 +90,7 @@ pub async fn save_config(
             manager.disable()
         };
         if let Err(e) = result {
-            eprintln!("sortie-desktop: autostart toggle failed: {e}");
+            eprintln!("agentdeck: autostart toggle failed: {e}");
         }
     }
 
@@ -99,9 +99,9 @@ pub async fn save_config(
 }
 
 #[tauri::command]
-pub async fn detect_sortie(state: State<'_, AppState>) -> Result<SortieInfo, String> {
-    let configured = state.config.read().await.sortie_path.clone();
-    match supervisor::resolve_sortie(&configured) {
+pub async fn detect_engine(state: State<'_, AppState>) -> Result<EngineInfo, String> {
+    let configured = state.config.read().await.engine_path.clone();
+    match supervisor::resolve_engine(&configured) {
         Ok(path) => {
             let version = tokio::process::Command::new(&path)
                 .arg("--version")
@@ -117,14 +117,14 @@ pub async fn detect_sortie(state: State<'_, AppState>) -> Result<SortieInfo, Str
                     }
                 })
                 .unwrap_or_default();
-            Ok(SortieInfo {
+            Ok(EngineInfo {
                 found: true,
                 path: path.to_string_lossy().to_string(),
                 version,
                 error: None,
             })
         }
-        Err(e) => Ok(SortieInfo {
+        Err(e) => Ok(EngineInfo {
             found: false,
             path: String::new(),
             version: String::new(),
@@ -287,10 +287,10 @@ pub async fn get_status(
 ) -> Result<ProjectStatus, String> {
     let project = project_by_id(&state, &project_id).await?;
     let mut status = supervisor::status(&state, &project);
-    // A sortie started outside the app (a terminal, launchd, a server) still
+    // An engine started outside the app (a terminal, launchd, a server) still
     // serves its API; surface it so the dashboard can follow along.
     if !status.running {
-        status.attached = sortie_api::health(&state.client, project.port).await;
+        status.attached = engine_api::health(&state.client, project.port).await;
     }
     Ok(status)
 }
@@ -298,7 +298,7 @@ pub async fn get_status(
 #[tauri::command]
 pub async fn get_state(state: State<'_, AppState>, project_id: String) -> Result<Value, String> {
     let project = project_by_id(&state, &project_id).await?;
-    sortie_api::state(&state.client, project.port).await
+    engine_api::state(&state.client, project.port).await
 }
 
 #[tauri::command]
@@ -308,7 +308,7 @@ pub async fn get_runs(
     limit: Option<u32>,
 ) -> Result<Value, String> {
     let project = project_by_id(&state, &project_id).await?;
-    sortie_api::runs(&state.client, project.port, limit.unwrap_or(30)).await
+    engine_api::runs(&state.client, project.port, limit.unwrap_or(30)).await
 }
 
 #[tauri::command]
@@ -354,7 +354,7 @@ pub fn open_dashboard_for(app: &AppHandle, project: &Project) -> Result<(), Stri
         .parse()
         .map_err(|e| format!("看板地址无效（{url}）：{e}"))?;
     WebviewWindowBuilder::new(app, &label, WebviewUrl::External(parsed))
-        .title(format!("Sortie 看板 · {}", project.name))
+        .title(format!("完整看板 · {}", project.name))
         .inner_size(1320.0, 880.0)
         .min_inner_size(960.0, 600.0)
         .build()
@@ -370,12 +370,12 @@ pub async fn open_url(app: AppHandle, url: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn test_dingtalk(state: State<'_, AppState>) -> Result<String, String> {
+pub async fn test_dingtalk(app: AppHandle, state: State<'_, AppState>) -> Result<String, String> {
     let cfg = state.config.read().await.dingtalk.clone();
     if cfg.webhook_url.trim().is_empty() {
         return Err("请先填写钉钉机器人 Webhook 地址".to_string());
     }
-    let payload = dingtalk::test_payload();
+    let payload = dingtalk::test_payload(&app.package_info().name);
     dingtalk::send(&state.client, &cfg, &payload, None).await?;
     Ok("测试消息已发送，请查看钉钉群".to_string())
 }

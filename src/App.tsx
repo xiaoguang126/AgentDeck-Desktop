@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api } from "./api";
-import type { AppConfig, LogLine, ProjectStatus, Run, SortieState } from "./types";
+import type { AppConfig, LogLine, ProjectStatus, Run, EngineState } from "./types";
+import { BRAND } from "./branding";
 import { Sidebar } from "./components/Sidebar";
 import { Overview } from "./components/Overview";
 import { Logs } from "./components/Logs";
@@ -23,7 +24,7 @@ export default function App() {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [statuses, setStatuses] = useState<Record<string, ProjectStatus>>({});
-  const [state, setState] = useState<SortieState | null>(null);
+  const [state, setState] = useState<EngineState | null>(null);
   const [runs, setRuns] = useState<Run[]>([]);
   const [logs, setLogs] = useState<LogLine[]>([]);
   const [tab, setTab] = useState<Tab>("overview");
@@ -98,7 +99,7 @@ export default function App() {
   const selectedAttached = Boolean(selectedStatus?.attached);
   const selectedActive = selectedRunning || selectedAttached;
 
-  // Poll sortie state while the selected project runs.
+  // Poll engine state while the selected project runs.
   useEffect(() => {
     if (!selectedId) {
       setState(null);
@@ -167,7 +168,7 @@ export default function App() {
 
   useEffect(() => {
     const unlisteners = [
-      listen<{ project_id: string; stream: string; line: string }>("sortie-log", (event) => {
+      listen<{ project_id: string; stream: string; line: string }>("engine-log", (event) => {
         const payload = event.payload;
         if (payload.project_id !== selectedIdRef.current) return;
         const at = new Date().toLocaleTimeString("zh-CN", { hour12: false });
@@ -176,10 +177,10 @@ export default function App() {
           return next.length > 2000 ? next.slice(next.length - 2000) : next;
         });
       }),
-      listen<{ project_id: string; code: number | null }>("sortie-exit", (event) => {
+      listen<{ project_id: string; code: number | null }>("engine-exit", (event) => {
         const code = event.payload.code;
         if (code !== null && code !== 0) {
-          toast(`sortie 异常退出（退出码 ${code}），详情见日志`, "err");
+          toast(`引擎异常退出（退出码 ${code}），详情见日志`, "err");
         }
       }),
       listen("config-changed", () => {
@@ -268,7 +269,7 @@ export default function App() {
         <div className="header">
           <div className="header-main">
             <div className="header-title">
-              {selectedProject ? selectedProject.name : "Sortie Desktop"}
+              {selectedProject ? selectedProject.name : BRAND.name}
               {selectedProject && (
                 <span className={`pill ${selectedRunning ? "ok" : selectedAttached ? "warn" : ""}`}>
                   <span
@@ -289,7 +290,7 @@ export default function App() {
                   {runningCount > 0 && <span>{runningCount} 个项目在运行</span>}
                 </>
               ) : (
-                <span>用一个窗口看 sortie 的进度，并把完成消息推到钉钉</span>
+                <span>用一个窗口看 {BRAND.engine} 的进度，并把完成消息推到钉钉</span>
               )}
             </div>
           </div>
@@ -383,9 +384,9 @@ export default function App() {
         ) : (
           <div className="content" style={{ display: "grid", placeItems: "center" }}>
             <div className="empty-card">
-              <h2>把 sortie 装进一个窗口</h2>
+              <h2>把{BRAND.engine}装进一个窗口</h2>
               <p>
-                添加一个项目的 WORKFLOW.md，桌面版会帮你启动 sortie、实时显示会话进度，并在任务完成、失败或需要人工时发钉钉消息。
+                添加一个项目的 WORKFLOW.md，桌面版会帮你启动{BRAND.engine}、实时显示会话进度，并在任务完成、失败或需要人工时发钉钉消息。
               </p>
               <div className="row" style={{ justifyContent: "center", gap: 8 }}>
                 <button className="btn primary" onClick={() => setShowAdd(true)}>

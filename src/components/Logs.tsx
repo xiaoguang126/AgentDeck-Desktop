@@ -41,7 +41,7 @@ export function Logs({ logs, onCopy }: Props) {
       </div>
       <div className="logs" ref={boxRef}>
         {logs.length === 0 && (
-          <div className="field-hint">还没有日志。启动项目后，sortie 的输出会实时出现在这里。</div>
+          <div className="field-hint">还没有日志。启动项目后，引擎的输出会实时出现在这里。</div>
         )}
         {logs.map((line, index) => (
           <div className={`log-line ${line.stream}`} key={index}>

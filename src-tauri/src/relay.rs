@@ -50,7 +50,7 @@ pub async fn start(app: AppHandle) -> Result<u16, String> {
             let _ = rx.await;
         });
         if let Err(e) = server.await {
-            eprintln!("sortie-desktop: relay stopped: {e}");
+            eprintln!("agentdeck: relay stopped: {e}");
         }
     });
 
@@ -58,7 +58,7 @@ pub async fn start(app: AppHandle) -> Result<u16, String> {
 }
 
 async fn health() -> Json<Value> {
-    Json(json!({ "ok": true, "service": "sortie-desktop-relay" }))
+    Json(json!({ "ok": true, "service": "agentdeck-relay" }))
 }
 
 async fn notify(State(app): State<AppHandle>, body: Bytes) -> StatusCode {

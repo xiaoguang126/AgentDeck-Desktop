@@ -1,5 +1,6 @@
 import type { AppConfig, ProjectStatus } from "../types";
 import { PlusIcon, SettingsIcon, TerminalIcon } from "./Icons";
+import { BRAND } from "../branding";
 
 type Props = {
   config: AppConfig;
@@ -30,10 +31,10 @@ export function Sidebar({
   return (
     <aside className="sidebar">
       <div className="brand">
-        <div className="brand-mark">S</div>
+        <div className="brand-mark">{BRAND.initial}</div>
         <div>
-          <div className="brand-name">Sortie Desktop</div>
-          <div className="brand-sub">agent 进度与通知</div>
+          <div className="brand-name">{BRAND.name}</div>
+          <div className="brand-sub">{BRAND.tagline}</div>
         </div>
       </div>
 

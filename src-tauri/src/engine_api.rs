@@ -12,12 +12,12 @@ pub async fn get_json(
         .timeout(Duration::from_secs(3))
         .send()
         .await
-        .map_err(|e| format!("无法连接 sortie（{url}）：{e}"))?;
+        .map_err(|e| format!("无法连接引擎（{url}）：{e}"))?;
     let status = resp.status();
     let body = resp.text().await.map_err(|e| e.to_string())?;
     if !status.is_success() {
         return Err(format!(
-            "sortie 返回 HTTP {}：{}",
+            "引擎返回 HTTP {}：{}",
             status.as_u16(),
             body.chars().take(300).collect::<String>()
         ));

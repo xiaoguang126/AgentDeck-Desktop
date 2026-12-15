@@ -22,8 +22,8 @@ fn default_events() -> Vec<String> {
     ]
 }
 
-fn default_sortie_path() -> String {
-    "sortie".to_string()
+fn default_engine_path() -> String {
+    String::new()
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -76,8 +76,8 @@ pub struct AppConfig {
     pub relay_port: u16,
     #[serde(default = "default_true")]
     pub notify_os: bool,
-    #[serde(default = "default_sortie_path")]
-    pub sortie_path: String,
+    #[serde(default = "default_engine_path", alias = "sortie_path")]
+    pub engine_path: String,
     #[serde(default)]
     pub autostart: bool,
 }
@@ -89,16 +89,19 @@ impl Default for AppConfig {
             dingtalk: DingTalkConfig::default(),
             relay_port: default_relay_port(),
             notify_os: true,
-            sortie_path: default_sortie_path(),
+            engine_path: default_engine_path(),
             autostart: false,
         }
     }
 }
 
+const APP_DIR: &str = "agentdeck";
+const LEGACY_APP_DIRS: &[&str] = &["agent-console", "sortie-desktop"];
+
 pub fn config_dir() -> PathBuf {
     dirs::config_dir()
         .unwrap_or_else(|| PathBuf::from("."))
-        .join("sortie-desktop")
+        .join(APP_DIR)
 }
 
 pub fn config_path() -> PathBuf {
@@ -107,13 +110,26 @@ pub fn config_path() -> PathBuf {
 
 pub fn load() -> AppConfig {
     let path = config_path();
-    match fs::read_to_string(&path) {
-        Ok(raw) => serde_json::from_str(&raw).unwrap_or_else(|e| {
-            eprintln!("sortie-desktop: invalid config at {}: {e}", path.display());
+    if let Ok(raw) = fs::read_to_string(&path) {
+        return serde_json::from_str(&raw).unwrap_or_else(|e| {
+            eprintln!("agentdeck: invalid config at {}: {e}", path.display());
             AppConfig::default()
-        }),
-        Err(_) => AppConfig::default(),
+        });
     }
+
+    // First launch after a rename: adopt the previous config if it exists.
+    if let Some(dir) = dirs::config_dir() {
+        for legacy_dir in LEGACY_APP_DIRS {
+            let legacy = dir.join(legacy_dir).join("config.json");
+            if let Ok(raw) = fs::read_to_string(&legacy) {
+                if let Ok(cfg) = serde_json::from_str::<AppConfig>(&raw) {
+                    let _ = save(&cfg);
+                    return cfg;
+                }
+            }
+        }
+    }
+    AppConfig::default()
 }
 
 pub fn save(cfg: &AppConfig) -> Result<(), String> {
@@ -123,7 +139,7 @@ pub fn save(cfg: &AppConfig) -> Result<(), String> {
     fs::write(config_path(), raw).map_err(|e| format!("无法写入配置: {e}"))
 }
 
-/// Directory that holds the workflow file; sortie runs with this as its cwd.
+/// Directory that holds the workflow file; the engine runs with this as its cwd.
 pub fn project_dir(project: &Project) -> PathBuf {
     PathBuf::from(&project.workflow_path)
         .parent()

@@ -21,7 +21,7 @@ export function AddProject({ defaultPort, onClose, onCreated, onToast }: Props) 
     const picked = await open({
       multiple: false,
       directory: false,
-      filters: [{ name: "Sortie workflow", extensions: ["md"] }],
+      filters: [{ name: "Workflow 文件", extensions: ["md"] }],
     });
     if (typeof picked === "string") {
       setPath(picked);
@@ -73,7 +73,7 @@ export function AddProject({ defaultPort, onClose, onCreated, onToast }: Props) 
               </button>
             </div>
             <div className="field-hint">
-              选择项目里已有的 WORKFLOW.md。桌面版会以它所在目录作为 sortie 的工作目录。
+              选择项目里已有的 WORKFLOW.md。桌面版会以它所在目录作为引擎的工作目录。
             </div>
           </div>
 

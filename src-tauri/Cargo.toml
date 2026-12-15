@@ -1,8 +1,8 @@
 [package]
-name = "sortie-desktop"
+name = "agentdeck-desktop"
 version = "0.1.0"
-description = "Desktop dashboard and DingTalk notifier for Sortie"
-authors = ["Sortie Desktop"]
+description = "AgentDeck desktop dashboard and DingTalk notifier"
+authors = ["AgentDeck"]
 edition = "2021"
 rust-version = "1.77"
 
