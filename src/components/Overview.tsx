@@ -47,6 +47,7 @@ export function Overview({
   const runningList = state.running || [];
   const retrying = state.retrying || [];
   const attention = state.attention || [];
+  const blocked = (counts.parked || 0) + (counts.budget_exhausted || 0);
   const held = state.held || [];
   const heldText = (item: HeldIssue) => {
     const text = item.hold?.reason_text || item.status_text_full || item.status_text || "等待调度";
@@ -71,15 +72,20 @@ export function Overview({
           <div className="stat-value">{counts.running ?? runningList.length}</div>
           <div className="stat-foot">并发 agent 会话</div>
         </div>
+        <div className={`stat ${(counts.held || 0) > 0 ? "warn" : ""}`}>
+          <div className="stat-label">等待领取</div>
+          <div className="stat-value">{counts.held ?? held.length}</div>
+          <div className="stat-foot">并发已满或被阻塞</div>
+        </div>
         <div className="stat">
           <div className="stat-label">排队重试</div>
           <div className="stat-value">{counts.retrying ?? retrying.length}</div>
           <div className="stat-foot">等待下一次尝试</div>
         </div>
-        <div className={`stat ${(counts.held || 0) > 0 ? "warn" : ""}`}>
-          <div className="stat-label">等待领取</div>
-          <div className="stat-value">{counts.held ?? held.length}</div>
-          <div className="stat-foot">并发已满或被阻塞</div>
+        <div className={`stat ${blocked > 0 ? "err" : ""}`}>
+          <div className="stat-label">挂起 / 预算</div>
+          <div className="stat-value">{blocked}</div>
+          <div className="stat-foot">被预算或人工标记拦下</div>
         </div>
         <div className={`stat ${(counts.attention || 0) > 0 ? "warn" : ""}`}>
           <div className="stat-label">需要处理</div>
