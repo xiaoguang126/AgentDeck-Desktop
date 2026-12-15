@@ -9,6 +9,7 @@ mod engine_api;
 mod state;
 mod supervisor;
 mod tray;
+mod workflow_edit;
 
 use state::AppState;
 use tauri::{Emitter, Manager};
@@ -86,6 +87,8 @@ fn main() {
             commands::add_project,
             commands::create_project,
             commands::preview_project,
+            commands::read_project_model,
+            commands::write_project_model,
             commands::update_project,
             commands::remove_project,
             commands::start_project,

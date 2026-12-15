@@ -31,6 +31,8 @@ export function Settings({ config, selectedProjectId, onClose, onSaved, onToast 
   const [testing, setTesting] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   const [relay, setRelay] = useState<{ port: number; running: boolean } | null>(null);
+  const [models, setModels] = useState<Record<string, string>>({});
+  const [initialModels, setInitialModels] = useState<Record<string, string>>({});
 
   useEffect(() => {
     api
@@ -38,6 +40,28 @@ export function Settings({ config, selectedProjectId, onClose, onSaved, onToast 
       .then(setRelay)
       .catch(() => setRelay(null));
   }, []);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const entries = await Promise.all(
+        config.projects.map(async (project) => {
+          try {
+            return [project.id, await api.readProjectModel(project.id)] as const;
+          } catch {
+            return [project.id, ""] as const;
+          }
+        }),
+      );
+      if (!alive) return;
+      const map = Object.fromEntries(entries);
+      setModels(map);
+      setInitialModels(map);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [config.projects]);
 
   const selectedProject = useMemo(
     () => draft.projects.find((p) => p.id === selectedProjectId) || draft.projects[0] || null,
@@ -91,9 +115,23 @@ export function Settings({ config, selectedProjectId, onClose, onSaved, onToast 
 
   const save = async (): Promise<boolean> => {
     setSaving(true);
-    const ok = await onSaved(draft);
-    setSaving(false);
-    return ok;
+    try {
+      for (const project of draft.projects) {
+        const next = models[project.id] ?? "";
+        const previous = initialModels[project.id] ?? "";
+        if (next !== previous) {
+          await api.writeProjectModel(project.id, next);
+        }
+      }
+      const ok = await onSaved(draft);
+      if (ok) setInitialModels({ ...models });
+      return ok;
+    } catch (e) {
+      onToast(String(e), "err");
+      return false;
+    } finally {
+      setSaving(false);
+    }
   };
 
   const testDingTalk = async () => {
@@ -123,6 +161,11 @@ export function Settings({ config, selectedProjectId, onClose, onSaved, onToast 
       setConfirmRemove(null);
       const next = { ...draft, projects: draft.projects.filter((p) => p.id !== project.id) };
       setDraft(next);
+      setModels((prev) => {
+        const copy = { ...prev };
+        delete copy[project.id];
+        return copy;
+      });
       onToast(`已移除项目「${project.name}」`, "ok");
     } catch (e) {
       onToast(String(e), "err");
@@ -382,6 +425,20 @@ export function Settings({ config, selectedProjectId, onClose, onSaved, onToast 
                     />
                   </div>
                 </div>
+                <div className="field">
+                  <label>模型</label>
+                  <input
+                    type="text"
+                    placeholder="留空用 agent 默认模型"
+                    value={models[project.id] ?? ""}
+                    onChange={(e) => setModels({ ...models, [project.id]: e.target.value })}
+                  />
+                  <div className="field-hint">
+                    写入 WORKFLOW.md 的 agent 设置块。opencode 的免费模型有小时额度，建议填
+                    OpenRouter 模型，例如 openrouter/deepseek/deepseek-v4.1-flash-1017。
+                  </div>
+                </div>
+
                 <div className="field">
                   <label>WORKFLOW.md</label>
                   <div className="row">

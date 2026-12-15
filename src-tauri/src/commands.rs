@@ -481,6 +481,32 @@ pub async fn restart_project(
 }
 
 #[tauri::command]
+pub async fn read_project_model(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<String, String> {
+    let project = project_by_id(&state, &project_id).await?;
+    Ok(crate::workflow_edit::read_model(std::path::Path::new(&project.workflow_path))
+        .unwrap_or_default())
+}
+
+#[tauri::command]
+pub async fn write_project_model(
+    state: State<'_, AppState>,
+    project_id: String,
+    model: String,
+) -> Result<(), String> {
+    let project = project_by_id(&state, &project_id).await?;
+    if !std::path::Path::new(&project.workflow_path).is_file() {
+        return Err(format!("找不到文件：{}", project.workflow_path));
+    }
+    crate::workflow_edit::write_model(
+        std::path::Path::new(&project.workflow_path),
+        model.trim(),
+    )
+}
+
+#[tauri::command]
 pub async fn get_status(
     state: State<'_, AppState>,
     project_id: String,

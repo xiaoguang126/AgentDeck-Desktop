@@ -21,6 +21,10 @@ export const api = {
     invoke<CreateProjectResult>("create_project", { input }),
   previewProject: (input: NewProjectInput) =>
     invoke<string>("preview_project", { input }),
+  readProjectModel: (projectId: string) =>
+    invoke<string>("read_project_model", { projectId }),
+  writeProjectModel: (projectId: string, model: string) =>
+    invoke<void>("write_project_model", { projectId, model }),
   updateProject: (project: Project) => invoke<void>("update_project", { project }),
   removeProject: (projectId: string) => invoke<void>("remove_project", { projectId }),
   startProject: (projectId: string) => invoke<number>("start_project", { projectId }),
