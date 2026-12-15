@@ -41,7 +41,7 @@ export function Sidebar({
 
       <div className="sidebar-label">
         <span>项目</span>
-        <button className="icon-btn" title="添加项目" onClick={onAdd}>
+        <button className="icon-btn" title="新建项目" onClick={onAdd}>
           <PlusIcon size={14} />
         </button>
       </div>
@@ -69,7 +69,7 @@ export function Sidebar({
         ))}
         {config.projects.length === 0 && (
           <div className="project-item-meta" style={{ padding: "10px 9px" }}>
-            还没有项目，点右上角 + 添加 WORKFLOW.md
+            还没有项目，点右上角 + 新建
           </div>
         )}
       </div>

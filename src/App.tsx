@@ -366,7 +366,7 @@ export default function App() {
             )}
             <button className="btn ghost" onClick={() => setShowAdd(true)}>
               <PlusIcon size={14} />
-              添加项目
+              新建项目
             </button>
           </div>
         </div>
@@ -434,7 +434,7 @@ export default function App() {
               <div className="row" style={{ justifyContent: "center", gap: 8 }}>
                 <button className="btn primary" onClick={() => setShowAdd(true)}>
                   <PlusIcon size={14} />
-                  添加项目
+                  新建项目
                 </button>
                 <button className="btn" onClick={() => setShowSettings(true)}>
                   先配置钉钉

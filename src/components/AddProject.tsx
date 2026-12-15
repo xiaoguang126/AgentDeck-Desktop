@@ -137,7 +137,7 @@ export function AddProject({ defaultPort, onClose, onCreated, onToast }: Props) 
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal" style={{ width: "min(720px, 100%)" }}>
         <div className="modal-head">
-          <div className="modal-title">添加项目</div>
+          <div className="modal-title">新建项目</div>
           <button className="icon-btn" onClick={onClose}>
             <CloseIcon size={16} />
           </button>
