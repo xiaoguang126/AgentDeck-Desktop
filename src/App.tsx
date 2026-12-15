@@ -410,15 +410,12 @@ export default function App() {
                     启动
                   </button>
                 )}
-                <button
-                  className="btn"
-                  onClick={openDashboard}
-                  disabled={!selectedActive}
-                  title={selectedActive ? undefined : "启动项目后才能打开看板"}
-                >
-                  <DashboardIcon size={13} />
-                  看板
-                </button>
+                {selectedActive && (
+                  <button className="btn" onClick={openDashboard}>
+                    <DashboardIcon size={13} />
+                    看板
+                  </button>
+                )}
               </>
             )}
             <button className="btn ghost" onClick={() => setShowAdd(true)}>

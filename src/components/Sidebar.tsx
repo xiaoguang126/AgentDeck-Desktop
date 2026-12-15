@@ -93,16 +93,12 @@ export function Sidebar({
           <IdeaIcon size={15} />
           提想法
         </button>
-        <button
-          className="sidebar-action"
-          onClick={onOpenDashboard}
-          disabled={!canOpenDashboard}
-          title={canOpenDashboard ? undefined : "启动项目后才能打开看板"}
-          style={canOpenDashboard ? undefined : { opacity: 0.5, cursor: "default" }}
-        >
-          <TerminalIcon size={15} />
-          打开完整看板
-        </button>
+        {canOpenDashboard && (
+          <button className="sidebar-action" onClick={onOpenDashboard}>
+            <TerminalIcon size={15} />
+            打开完整看板
+          </button>
+        )}
         <button className="sidebar-action" onClick={onSettings}>
           <SettingsIcon size={15} />
           设置
