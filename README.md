@@ -10,6 +10,18 @@
 - 本地 webhook 转发：引擎 → 桌面版 → 钉钉机器人（支持加签）+ macOS 系统通知
 - 开机自启、单实例、关闭窗口不退出
 
+## 新建项目
+
+桌面版内置了一份默认 WORKFLOW.md，新建项目只需要：
+
+- GitHub 仓库（`owner/repo`）
+- 项目目录（默认 `~/AgentDeck/<repo>`）
+- GitHub Token（写入项目 `.env`，用于拉代码、推送、建 PR、建标签）
+
+默认状态用标签表达：`status:to` → `status:doing` → `status:review` → `status:done`。引擎只领取 `status:to` 的 issue，跑完自动提交、推送分支、创建 PR，并把 PR 坐标写进 `.agentdeck/scm.json`；标签不存在时桌面版会通过 GitHub API 自动创建。
+
+生成后会立刻用 `agentdeck validate` 校验，结果直接显示。已经有 WORKFLOW.md 的项目走「导入已有」即可。
+
 ## 通知链路
 
 引擎支持在 `WORKFLOW.md` 里配置 webhook 通知。桌面版在本机监听一个端口（默认 `7679`），接收引擎推来的 JSON，再转成钉钉的 markdown 消息。
