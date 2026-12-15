@@ -31,7 +31,7 @@ export function AddProject({ defaultPort, onClose, onCreated, onToast }: Props) 
   const [directory, setDirectory] = useState("");
   const [baseBranch, setBaseBranch] = useState("main");
   const [token, setToken] = useState("");
-  const [agentKind, setAgentKind] = useState("claude-code");
+  const [agentKind, setAgentKind] = useState("opencode");
   const [concurrency, setConcurrency] = useState(2);
   const [port, setPort] = useState(defaultPort);
   const [todo, setTodo] = useState(DEFAULTS.status_todo);
@@ -278,9 +278,9 @@ export function AddProject({ defaultPort, onClose, onCreated, onToast }: Props) 
                     <div className="field">
                       <label>Agent</label>
                       <select value={agentKind} onChange={(e) => setAgentKind(e.target.value)}>
+                        <option value="opencode">opencode</option>
                         <option value="claude-code">claude-code</option>
                         <option value="codex">codex</option>
-                        <option value="opencode">opencode</option>
                       </select>
                     </div>
                     <div className="field">

@@ -154,25 +154,50 @@ textarea {
   padding-bottom: 8px;
 }
 
+.project-row {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+}
+.project-row:hover {
+  background: var(--panel);
+}
+.project-row.active {
+  background: var(--accent-soft);
+  border-color: rgba(91, 140, 255, 0.28);
+}
 .project-item {
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 8px 9px;
-  border-radius: var(--radius-sm);
+  padding: 8px 4px 8px 9px;
   text-align: left;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   color: var(--text-dim);
-  border: 1px solid transparent;
 }
-.project-item:hover {
-  background: var(--panel);
+.project-row:hover .project-item,
+.project-row.active .project-item {
   color: var(--text);
 }
-.project-item.active {
-  background: var(--accent-soft);
-  border-color: rgba(91, 140, 255, 0.28);
-  color: var(--text);
+.project-delete {
+  width: 22px;
+  height: 22px;
+  margin-right: 5px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  opacity: 0;
+}
+.project-row:hover .project-delete,
+.project-row.active .project-delete {
+  opacity: 1;
+}
+.project-delete:hover {
+  background: rgba(248, 81, 73, 0.14);
+  color: #ff9a93;
 }
 
 .dot {

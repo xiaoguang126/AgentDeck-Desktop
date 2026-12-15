@@ -1,5 +1,5 @@
 import type { AppConfig, ProjectStatus } from "../types";
-import { PlusIcon, SettingsIcon, TerminalIcon } from "./Icons";
+import { CloseIcon, PlusIcon, SettingsIcon, TerminalIcon } from "./Icons";
 import { BRAND } from "../branding";
 
 type Props = {
@@ -7,6 +7,7 @@ type Props = {
   selectedId: string | null;
   statuses: Record<string, ProjectStatus>;
   onSelect: (id: string) => void;
+  onRequestRemove: (project: { id: string; name: string }) => void;
   onAdd: () => void;
   onSettings: () => void;
   onOpenDashboard: () => void;
@@ -25,6 +26,7 @@ export function Sidebar({
   selectedId,
   statuses,
   onSelect,
+  onRequestRemove,
   onAdd,
   onSettings,
   onOpenDashboard,
@@ -48,24 +50,32 @@ export function Sidebar({
 
       <div className="project-list">
         {config.projects.map((project) => (
-          <button
+          <div
             key={project.id}
-            className={`project-item ${project.id === selectedId ? "active" : ""}`}
-            onClick={() => onSelect(project.id)}
+            className={`project-row ${project.id === selectedId ? "active" : ""}`}
           >
-            <span className={dotClass(statuses[project.id])} />
-            <span className="project-item-text">
-              <div className="project-item-name">{project.name}</div>
-              <div className="project-item-meta">
-                端口 {project.port}
-                {statuses[project.id]?.running
-                  ? " · 运行中"
-                  : statuses[project.id]?.attached
-                    ? " · 外部运行"
-                    : " · 已停止"}
-              </div>
-            </span>
-          </button>
+            <button className="project-item" onClick={() => onSelect(project.id)}>
+              <span className={dotClass(statuses[project.id])} />
+              <span className="project-item-text">
+                <div className="project-item-name">{project.name}</div>
+                <div className="project-item-meta">
+                  端口 {project.port}
+                  {statuses[project.id]?.running
+                    ? " · 运行中"
+                    : statuses[project.id]?.attached
+                      ? " · 外部运行"
+                      : " · 已停止"}
+                </div>
+              </span>
+            </button>
+            <button
+              className="project-delete"
+              title="移除项目"
+              onClick={() => onRequestRemove({ id: project.id, name: project.name })}
+            >
+              <CloseIcon size={13} />
+            </button>
+          </div>
         ))}
         {config.projects.length === 0 && (
           <div className="project-item-meta" style={{ padding: "10px 9px" }}>

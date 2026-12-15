@@ -10,6 +10,7 @@ import { Logs } from "./components/Logs";
 import { Settings } from "./components/Settings";
 import { AddProject } from "./components/AddProject";
 import {
+  CloseIcon,
   DashboardIcon,
   PlayIcon,
   PlusIcon,
@@ -33,6 +34,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
+  const [pendingRemove, setPendingRemove] = useState<{ id: string; name: string } | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -239,6 +241,22 @@ export default function App() {
     runAction(() => api.openDashboard(project.id));
   };
 
+  const removeProject = async () => {
+    if (!pendingRemove) return;
+    setBusy(true);
+    try {
+      await api.removeProject(pendingRemove.id);
+      const name = pendingRemove.name;
+      setPendingRemove(null);
+      await loadConfig();
+      toast(`已移除「${name}」`, "ok");
+    } catch (e) {
+      toast(String(e), "err");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const saveConfig = async (next: AppConfig) => {
     try {
       await api.saveConfig(next);
@@ -281,6 +299,7 @@ export default function App() {
         selectedId={selectedId}
         statuses={statuses}
         onSelect={setSelectedId}
+        onRequestRemove={setPendingRemove}
         onAdd={() => setShowAdd(true)}
         onSettings={() => setShowSettings(true)}
         onOpenDashboard={openDashboard}
@@ -453,6 +472,38 @@ export default function App() {
           onSaved={saveConfig}
           onToast={toast}
         />
+      )}
+
+      {pendingRemove && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(e) => e.target === e.currentTarget && setPendingRemove(null)}
+        >
+          <div className="modal" style={{ width: "min(460px, 100%)" }}>
+            <div className="modal-head">
+              <div className="modal-title">移除项目</div>
+              <button className="icon-btn" onClick={() => setPendingRemove(null)}>
+                <CloseIcon size={16} />
+              </button>
+            </div>
+            <div className="modal-body">
+              <div style={{ marginBottom: 8 }}>
+                确定从桌面版移除「{pendingRemove.name}」？
+              </div>
+              <div className="field-hint">
+                只删除桌面版里的记录，不会删除 WORKFLOW.md、.env、.agentdeck.db 或工作区。
+              </div>
+              <div className="row" style={{ justifyContent: "flex-end", gap: 8, marginTop: 18 }}>
+                <button className="btn" onClick={() => setPendingRemove(null)}>
+                  取消
+                </button>
+                <button className="btn danger" disabled={busy} onClick={removeProject}>
+                  移除
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
 
       {showAdd && (
