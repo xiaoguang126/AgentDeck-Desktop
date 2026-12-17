@@ -66,8 +66,19 @@ workspace:
 hooks:
   after_create: |
     set -e
+    token_file="$HOME/.config/github-apps/installation-token"
     cred="$(mktemp)"
-    printf '#!/bin/sh\necho username=x-access-token\necho "password=${AGENTDECK_GITHUB_TOKEN}"\n' > "$cred"
+    cat > "$cred" <<'CREDSCRIPT'
+    #!/bin/sh
+    token_file="$HOME/.config/github-apps/installation-token"
+    if [ -s "$token_file" ]; then
+      token="$(cat "$token_file")"
+    else
+      token="${AGENTDECK_GITHUB_TOKEN}"
+    fi
+    echo username=x-access-token
+    echo "password=${token}"
+    CREDSCRIPT
     chmod +x "$cred"
     git -c credential.helper="$cred" clone --depth 1 "https://github.com/__REPO__.git" .
     cp "$cred" .git/agentdeck-credential
@@ -78,6 +89,10 @@ hooks:
     cat > .agentdeck/create-pr.sh <<'PRSCRIPT'
     #!/bin/sh
     set -e
+    token_file="$HOME/.config/github-apps/installation-token"
+    if [ -s "$token_file" ]; then
+      AGENTDECK_GITHUB_TOKEN="$(cat "$token_file")"
+    fi
     : "${AGENTDECK_GITHUB_TOKEN:?AGENTDECK_GITHUB_TOKEN is not set}"
     owner="__OWNER__"
     repo="__REPO_NAME__"

@@ -1,6 +1,7 @@
-import type { HeldIssue, Run, EngineState } from "../types";
+import type { HeldIssue, Run, EngineState, ProjectStates } from "../types";
 import { clock, compactNumber, duration, money, relativeTime, runStatusLabel, severityTone } from "../format";
 import { ExternalIcon, TerminalIcon } from "./Icons";
+import { IssueStatusSelect } from "./IssueStatusSelect";
 
 type Props = {
   state: EngineState | null;
@@ -10,9 +11,15 @@ type Props = {
   statusLoaded: boolean;
   stateLoaded: boolean;
   runsLoaded: boolean;
+  projectId: string;
+  states: ProjectStates | null;
+  issueStates: Record<string, string>;
   onOpenUrl: (url: string) => void;
   onOpenDashboard: () => void;
   onOpenInOpenCode: (identifier: string, sessionId?: string | null, exact?: boolean) => void;
+  onCommit: (identifier: string, title?: string) => void;
+  onStateChanged: (identifier: string, label: string) => void;
+  onToast: (text: string, kind?: "ok" | "err") => void;
 };
 
 export function Overview({
@@ -23,9 +30,15 @@ export function Overview({
   statusLoaded,
   stateLoaded,
   runsLoaded,
+  projectId,
+  states,
+  issueStates,
   onOpenUrl,
   onOpenDashboard,
   onOpenInOpenCode,
+  onCommit,
+  onStateChanged,
+  onToast,
 }: Props) {
   if (!statusLoaded) {
     return (
@@ -78,6 +91,23 @@ export function Overview({
   const attention = state.attention || [];
   const blocked = (counts.parked || 0) + (counts.budget_exhausted || 0);
   const held = state.held || [];
+  const stateText = (label?: string) => {
+    if (!label) return "";
+    if (!states) return label;
+    if (label === states.todo) return "待办";
+    if (label === states.doing) return "进行中";
+    if (label === states.review) return "待评审";
+    if (label === states.done) return "已完成";
+    if (label === states.blocked) return "阻塞";
+    return label;
+  };
+  const stateTone = (label?: string) => {
+    if (!label || !states) return "muted";
+    if (label === states.done) return "ok";
+    if (label === states.blocked) return "warn";
+    if (label === states.review) return "muted";
+    return "muted";
+  };
   const heldText = (item: HeldIssue) => {
     const text = item.hold?.reason_text || item.status_text_full || item.status_text || "等待调度";
     if (text.includes("free agent slot") || text.includes("no available orchestrator slots")) {
@@ -257,6 +287,27 @@ export function Overview({
                         OpenCode
                       </button>
                     )}
+                    {item.issue_identifier && (
+                      <button
+                        className="btn sm"
+                        title="提交工作区的改动并推送"
+                        onClick={() =>
+                          onCommit(item.issue_identifier!, item.issue_title)
+                        }
+                      >
+                        提交
+                      </button>
+                    )}
+                    {item.issue_identifier && (
+                      <IssueStatusSelect
+                        projectId={projectId}
+                        identifier={item.issue_identifier}
+                        states={states}
+                        current={issueStates[item.issue_identifier]}
+                        onToast={onToast}
+                        onChanged={(label) => onStateChanged(item.issue_identifier!, label)}
+                      />
+                    )}
                     {item.action?.kind === "open_issue" && item.action.url && (
                       <button
                         className="btn sm"
@@ -283,18 +334,17 @@ export function Overview({
               <tr>
                 <th>Issue</th>
                 <th>结果</th>
-                <th>Agent</th>
+                <th>状态</th>
                 <th>用时</th>
                 <th>Token</th>
                 <th>花费</th>
-                <th>完成时间</th>
                 <th>操作</th>
               </tr>
             </thead>
             <tbody>
               {runs.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="field-hint">
+                  <td colSpan={7} className="field-hint">
                     {runsLoaded ? "还没有运行记录。" : "正在加载运行记录…"}
                   </td>
                 </tr>
@@ -315,22 +365,48 @@ export function Overview({
                         <span className="field-hint"> #{run.attempt}</span>
                       ) : null}
                     </td>
-                    <td className="mono">{run.agent_kind || "—"}</td>
+                    <td>
+                      {issueStates[run.issue_identifier] ? (
+                        <span
+                          className={`tag ${stateTone(issueStates[run.issue_identifier])}`}
+                        >
+                          {stateText(issueStates[run.issue_identifier])}
+                        </span>
+                      ) : (
+                        <span className="field-hint">—</span>
+                      )}
+                    </td>
                     <td className="mono">{duration(run.started_at, run.completed_at)}</td>
                     <td className="mono">{compactNumber(run.tokens?.total_tokens)}</td>
                     <td className="mono">{money(run.estimated_cost_usd)}</td>
-                    <td className="field-hint">{clock(run.completed_at)}</td>
                     <td>
-                      <button
-                        className="btn sm ghost"
-                        title="在 OpenCode 中打开这个 issue 的工作区"
-                        onClick={() =>
-                          onOpenInOpenCode(run.issue_identifier, run.session_id, true)
-                        }
-                      >
-                        <TerminalIcon size={12} />
-                        OpenCode
-                      </button>
+                      <div className="runs-actions">
+                        <button
+                          className="btn sm ghost"
+                          title="在 OpenCode 中打开这个 issue 的工作区"
+                          onClick={() =>
+                            onOpenInOpenCode(run.issue_identifier, run.session_id, true)
+                          }
+                        >
+                          <TerminalIcon size={12} />
+                          OpenCode
+                        </button>
+                        <button
+                          className="btn sm ghost"
+                          title="提交工作区的改动并推送"
+                          onClick={() => onCommit(run.issue_identifier, run.issue_title)}
+                        >
+                          提交
+                        </button>
+                        <IssueStatusSelect
+                          projectId={projectId}
+                          identifier={run.issue_identifier}
+                          states={states}
+                          current={issueStates[run.issue_identifier]}
+                          onToast={onToast}
+                          onChanged={(label) => onStateChanged(run.issue_identifier, label)}
+                        />
+                      </div>
                     </td>
                   </tr>
                 );

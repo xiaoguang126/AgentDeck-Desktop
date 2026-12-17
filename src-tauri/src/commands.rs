@@ -806,7 +806,7 @@ fn readable_workspace_root(home: &std::path::Path, repo: &str) -> std::path::Pat
     candidate
 }
 
-fn workspace_dir(project: &Project, identifier: &str) -> std::path::PathBuf {
+pub(crate) fn workspace_dir(project: &Project, identifier: &str) -> std::path::PathBuf {
     let workflow = std::path::Path::new(&project.workflow_path);
     let root = crate::workflow_edit::workspace_root(workflow)
         .map(|root| {
@@ -995,11 +995,14 @@ pub async fn create_issue(
     let repo = issues::repo_for(&project)?;
     let base = issues::base_branch_for(&project);
     let todo = issues::todo_label_for(&project);
+    let extra_labels =
+        workflow_meta::read(std::path::Path::new(&project.workflow_path)).extra_issue_labels();
     issues::create(
         &token,
         &repo,
         &base,
         &todo,
+        &extra_labels,
         issues::NewIssue {
             title: &title,
             body: &body,
@@ -1008,6 +1011,122 @@ pub async fn create_issue(
         },
     )
     .await
+}
+
+#[derive(Serialize)]
+pub struct ProjectStates {
+    pub todo: String,
+    pub doing: String,
+    pub review: String,
+    pub done: String,
+    pub blocked: String,
+}
+
+#[tauri::command]
+pub async fn project_states(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<ProjectStates, String> {
+    let project = project_by_id(&state, &project_id).await?;
+    let meta = workflow_meta::read(std::path::Path::new(&project.workflow_path));
+    let todo = meta
+        .active_states
+        .first()
+        .cloned()
+        .unwrap_or_else(|| "status:todo".to_string());
+    let doing = meta
+        .active_states
+        .get(1)
+        .cloned()
+        .unwrap_or_else(|| "status:doing".to_string());
+    let review = meta
+        .handoff_state
+        .clone()
+        .unwrap_or_else(|| "status:review".to_string());
+    let done = meta
+        .terminal_states
+        .first()
+        .cloned()
+        .unwrap_or_else(|| "status:done".to_string());
+    Ok(ProjectStates {
+        todo,
+        doing,
+        review,
+        done,
+        blocked: "status:blocked".to_string(),
+    })
+}
+
+#[tauri::command]
+pub async fn set_issue_state(
+    state: State<'_, AppState>,
+    project_id: String,
+    issue_identifier: String,
+    target: String,
+) -> Result<(), String> {
+    let project = project_by_id(&state, &project_id).await?;
+    let cfg = state.config.read().await.clone();
+    let token = issues::token_for(&project, &cfg.github_token)?;
+    let repo = issues::repo_for(&project)?;
+    issues::set_state(&project, &token, &repo, &issue_identifier, &target).await
+}
+
+#[tauri::command]
+pub async fn issue_states(
+    state: State<'_, AppState>,
+    project_id: String,
+    identifiers: Vec<String>,
+) -> Result<std::collections::HashMap<String, String>, String> {
+    let project = project_by_id(&state, &project_id).await?;
+    let cfg = state.config.read().await.clone();
+    let token = issues::token_for(&project, &cfg.github_token)?;
+    let repo = issues::repo_for(&project)?;
+    issues::issue_states(&project, &token, &repo, &identifiers).await
+}
+
+#[tauri::command]
+pub async fn workspace_changes(
+    state: State<'_, AppState>,
+    project_id: String,
+    issue_identifier: String,
+) -> Result<issues::WorkspaceChanges, String> {
+    let project = project_by_id(&state, &project_id).await?;
+    issues::workspace_changes(&project, &issue_identifier).await
+}
+
+/// Whether the engine currently runs a session for this issue. Editing the
+/// workspace under a running session would race the engine's own git work.
+async fn issue_is_running(state: &AppState, project: &Project, identifier: &str) -> bool {
+    let Ok(value) = engine_api::state(&state.client, project.port).await else {
+        return false;
+    };
+    value
+        .get("running")
+        .and_then(|rows| rows.as_array())
+        .map(|rows| {
+            rows.iter().any(|row| {
+                row.get("issue_identifier")
+                    .and_then(|value| value.as_str())
+                    == Some(identifier)
+            })
+        })
+        .unwrap_or(false)
+}
+
+#[tauri::command]
+pub async fn commit_and_push(
+    state: State<'_, AppState>,
+    project_id: String,
+    issue_identifier: String,
+    message: String,
+) -> Result<issues::CommitResult, String> {
+    let project = project_by_id(&state, &project_id).await?;
+    if issue_is_running(&state, &project, &issue_identifier).await {
+        return Err("这个 issue 正在运行，先停止项目或等这一轮结束再提交".to_string());
+    }
+    let cfg = state.config.read().await.clone();
+    let token = issues::token_for(&project, &cfg.github_token).ok();
+    issues::commit_and_push(&project, &issue_identifier, &message, token.as_deref()).await
 }
 
 #[cfg(test)]

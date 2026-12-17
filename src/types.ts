@@ -209,6 +209,29 @@ export type CreatedIssue = {
   warnings: string[];
 };
 
+export type ProjectStates = {
+  todo: string;
+  doing: string;
+  review: string;
+  done: string;
+  blocked: string;
+};
+
+export type IssueStates = Record<string, string>;
+
+export type WorkspaceChanges = {
+  branch: string;
+  files: string[];
+  has_pr: boolean;
+};
+
+export type CommitResult = {
+  branch: string;
+  commit: string;
+  pr: string | null;
+  warnings: string[];
+};
+
 export type WorkflowSettings = {
   poll_interval_ms: number | null;
   review_poll_interval_ms: number | null;

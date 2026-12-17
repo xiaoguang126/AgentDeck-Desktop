@@ -119,6 +119,71 @@ pub fn labels_for(kind: &str, todo: &str) -> Vec<String> {
     }
 }
 
+/// Current workflow state label of each requested issue, read from GitHub.
+/// Issues the read does not cover are simply absent from the result.
+pub async fn issue_states(
+    project: &Project,
+    token: &str,
+    repo: &str,
+    identifiers: &[String],
+) -> Result<std::collections::HashMap<String, String>, String> {
+    let mut out = std::collections::HashMap::new();
+    if identifiers.is_empty() {
+        return Ok(out);
+    }
+    let known = workflow_meta::read(Path::new(&project.workflow_path)).state_labels();
+    let client = client();
+    // One request covers the recent issues; older ones outside this page keep
+    // no state rather than costing a request each.
+    let url = format!("{API}/repos/{repo}/issues?state=all&per_page=100&sort=updated&direction=desc");
+    let resp = request(&client, token, reqwest::Method::GET, &url)
+        .send()
+        .await
+        .map_err(|e| format!("读取 issue 状态失败：{e}"))?;
+    if !resp.status().is_success() {
+        let status = resp.status().as_u16();
+        let text = resp.text().await.unwrap_or_default();
+        return Err(format!(
+            "读取 issue 状态失败（HTTP {status}）：{}",
+            text.chars().take(200).collect::<String>()
+        ));
+    }
+    let rows: Value = resp.json().await.map_err(|e| e.to_string())?;
+    let mut labels_by_number: std::collections::HashMap<String, Vec<String>> =
+        std::collections::HashMap::new();
+    if let Some(rows) = rows.as_array() {
+        for row in rows {
+            let Some(number) = row["number"].as_u64() else {
+                continue;
+            };
+            let labels: Vec<String> = row["labels"]
+                .as_array()
+                .map(|labels| {
+                    labels
+                        .iter()
+                        .filter_map(|label| label["name"].as_str().map(str::to_string))
+                        .collect()
+                })
+                .unwrap_or_default();
+            labels_by_number.insert(number.to_string(), labels);
+        }
+    }
+    for identifier in identifiers {
+        let key = identifier.trim();
+        let Some(labels) = labels_by_number.get(key) else {
+            continue;
+        };
+        if let Some(label) = known.iter().find(|known| {
+            labels
+                .iter()
+                .any(|label| label.eq_ignore_ascii_case(known))
+        }) {
+            out.insert(key.to_string(), label.clone());
+        }
+    }
+    Ok(out)
+}
+
 fn label_style(label: &str) -> (&'static str, &'static str) {
     match label {
         "bug" => ("d73a4a", "现有功能出错或表现不符合预期"),
@@ -314,6 +379,215 @@ async fn put_file(
     ))
 }
 
+/// GitHub reports a GitHub issue's identifier as its number.
+fn issue_number(identifier: &str) -> Result<u64, String> {
+    identifier
+        .trim()
+        .trim_start_matches('#')
+        .parse::<u64>()
+        .map_err(|_| format!("issue 编号无效：{identifier}"))
+}
+
+/// Move an issue between the workflow's state labels: remove every known state
+/// label and add the target one.
+pub async fn set_state(
+    project: &Project,
+    token: &str,
+    repo: &str,
+    identifier: &str,
+    target: &str,
+) -> Result<(), String> {
+    let target = target.trim();
+    if target.is_empty() {
+        return Err("状态标签不能为空".to_string());
+    }
+    let number = issue_number(identifier)?;
+    let known = workflow_meta::read(Path::new(&project.workflow_path)).state_labels();
+    let client = client();
+    ensure_label(&client, token, repo, target).await?;
+
+    let url = format!("{API}/repos/{repo}/issues/{number}/labels");
+    let resp = request(&client, token, reqwest::Method::GET, &url)
+        .send()
+        .await
+        .map_err(|e| format!("读取 issue 标签失败：{e}"))?;
+    if !resp.status().is_success() {
+        let status = resp.status().as_u16();
+        let text = resp.text().await.unwrap_or_default();
+        return Err(format!(
+            "读取 issue 标签失败（HTTP {status}）：{}",
+            text.chars().take(200).collect::<String>()
+        ));
+    }
+    let current: Value = resp.json().await.map_err(|e| e.to_string())?;
+    let mut labels: Vec<String> = current
+        .as_array()
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|row| row["name"].as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    labels.retain(|label| !known.iter().any(|known| known == label));
+    if !labels.iter().any(|label| label == target) {
+        labels.push(target.to_string());
+    }
+
+    let resp = request(&client, token, reqwest::Method::PUT, &url)
+        .json(&json!({ "labels": labels }))
+        .send()
+        .await
+        .map_err(|e| format!("更新 issue 标签失败：{e}"))?;
+    if resp.status().is_success() {
+        return Ok(());
+    }
+    let status = resp.status().as_u16();
+    let text = resp.text().await.unwrap_or_default();
+    Err(format!(
+        "更新 issue 标签失败（HTTP {status}）：{}",
+        text.chars().take(200).collect::<String>()
+    ))
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct WorkspaceChanges {
+    pub branch: String,
+    pub files: Vec<String>,
+    pub has_pr: bool,
+}
+
+async fn git(dir: &Path, args: &[&str], token: Option<&str>) -> Result<String, String> {
+    let mut cmd = tokio::process::Command::new("git");
+    cmd.args(args)
+        .current_dir(dir)
+        .env("PATH", supervisor::child_path());
+    if let Some(token) = token {
+        cmd.env("AGENTDECK_GITHUB_TOKEN", token);
+    }
+    let output = cmd
+        .output()
+        .await
+        .map_err(|e| format!("无法运行 git：{e}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "git {} 失败：{}",
+            args.join(" "),
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).to_string())
+}
+
+pub async fn workspace_changes(
+    project: &Project,
+    identifier: &str,
+) -> Result<WorkspaceChanges, String> {
+    let dir = crate::commands::workspace_dir(project, identifier);
+    if !dir.is_dir() {
+        return Err(format!("找不到该 issue 的工作区：{}", dir.display()));
+    }
+    let branch = git(&dir, &["rev-parse", "--abbrev-ref", "HEAD"], None)
+        .await?
+        .trim()
+        .to_string();
+    let status = git(&dir, &["status", "--porcelain"], None).await?;
+    let files: Vec<String> = status
+        .lines()
+        .map(str::trim_end)
+        .filter(|line| !line.is_empty())
+        .map(str::to_string)
+        .collect();
+    Ok(WorkspaceChanges {
+        branch,
+        files,
+        has_pr: dir.join(".agentdeck").join("scm.json").is_file(),
+    })
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct CommitResult {
+    pub branch: String,
+    pub commit: String,
+    pub pr: Option<String>,
+    pub warnings: Vec<String>,
+}
+
+/// Commit every change in the issue's workspace, push the branch, and open a
+/// pull request when the workspace has none yet.
+pub async fn commit_and_push(
+    project: &Project,
+    identifier: &str,
+    message: &str,
+    token: Option<&str>,
+) -> Result<CommitResult, String> {
+    let dir = crate::commands::workspace_dir(project, identifier);
+    if !dir.is_dir() {
+        return Err(format!("找不到该 issue 的工作区：{}", dir.display()));
+    }
+    let status = git(&dir, &["status", "--porcelain"], token).await?;
+    if status.trim().is_empty() {
+        return Err("工作区没有改动，不需要提交".to_string());
+    }
+    let branch = git(&dir, &["rev-parse", "--abbrev-ref", "HEAD"], token)
+        .await?
+        .trim()
+        .to_string();
+    if branch.is_empty() || branch == "HEAD" {
+        return Err("工作区不在任何分支上，无法推送".to_string());
+    }
+
+    git(&dir, &["add", "-A"], token).await?;
+    let message = message.trim();
+    let message = if message.is_empty() {
+        format!("agentdeck(#{identifier}): 手动修改")
+    } else {
+        message.to_string()
+    };
+    git(&dir, &["commit", "-m", &message], token).await?;
+    git(&dir, &["push", "-u", "origin", "HEAD"], token).await?;
+    let commit = git(&dir, &["rev-parse", "--short", "HEAD"], token)
+        .await?
+        .trim()
+        .to_string();
+
+    let mut warnings = Vec::new();
+    let mut pr = None;
+    let script = dir.join(".agentdeck").join("create-pr.sh");
+    let has_pr = dir.join(".agentdeck").join("scm.json").is_file();
+    if !has_pr && script.is_file() {
+        let mut cmd = tokio::process::Command::new("sh");
+        cmd.arg(&script)
+            .current_dir(&dir)
+            .env("PATH", supervisor::child_path())
+            .env("AGENTDECK_ISSUE_IDENTIFIER", identifier);
+        if let Some(token) = token {
+            // The generated create-pr.sh calls the GitHub API with this token.
+            cmd.env("AGENTDECK_GITHUB_TOKEN", token);
+        }
+        let output = cmd.output().await;
+        match output {
+            Ok(out) if out.status.success() => {
+                let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                if !text.is_empty() {
+                    pr = Some(text);
+                }
+            }
+            Ok(out) => warnings.push(format!(
+                "推送成功，但创建 PR 失败：{}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            )),
+            Err(e) => warnings.push(format!("推送成功，但无法运行创建 PR 脚本：{e}")),
+        }
+    }
+
+    Ok(CommitResult {
+        branch,
+        commit,
+        pr,
+        warnings,
+    })
+}
+
 /// Upload screenshots to the assets branch and return Markdown image lines.
 /// A file that fails is reported as a warning instead of failing the issue.
 async fn upload_images(
@@ -367,12 +641,19 @@ pub async fn create(
     repo: &str,
     base: &str,
     todo: &str,
+    extra_labels: &[String],
     issue: NewIssue<'_>,
 ) -> Result<CreatedIssue, String> {
     if issue.title.trim().is_empty() {
         return Err("标题不能为空".to_string());
     }
-    let labels = labels_for(issue.kind, todo);
+    let mut labels = labels_for(issue.kind, todo);
+    for extra in extra_labels {
+        let extra = extra.trim();
+        if !extra.is_empty() && !labels.iter().any(|label| label == extra) {
+            labels.push(extra.to_string());
+        }
+    }
     let client = client();
     for label in &labels {
         ensure_label(&client, token, repo, label).await?;

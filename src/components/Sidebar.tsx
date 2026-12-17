@@ -1,11 +1,13 @@
 import type { AppConfig, ProjectStatus } from "../types";
-import { CloseIcon, IdeaIcon, PlusIcon, SettingsIcon, TerminalIcon } from "./Icons";
+import { ChevronIcon, CloseIcon, IdeaIcon, PlusIcon, SettingsIcon, TerminalIcon } from "./Icons";
 import { BRAND } from "../branding";
 
 type Props = {
   config: AppConfig;
   selectedId: string | null;
   statuses: Record<string, ProjectStatus>;
+  collapsed: boolean;
+  onToggle: () => void;
   onSelect: (id: string) => void;
   onRequestRemove: (project: { id: string; name: string }) => void;
   onAdd: () => void;
@@ -27,6 +29,8 @@ export function Sidebar({
   config,
   selectedId,
   statuses,
+  collapsed,
+  onToggle,
   onSelect,
   onRequestRemove,
   onAdd,
@@ -36,17 +40,26 @@ export function Sidebar({
   onCompose,
 }: Props) {
   return (
-    <aside className="sidebar">
+    <aside className={`sidebar ${collapsed ? "collapsed" : ""}`}>
       <div className="brand">
         <div className="brand-mark">{BRAND.initial}</div>
-        <div>
-          <div className="brand-name">{BRAND.name}</div>
-          <div className="brand-sub">{BRAND.tagline}</div>
-        </div>
+        {!collapsed && (
+          <div className="brand-text">
+            <div className="brand-name">{BRAND.name}</div>
+            <div className="brand-sub">{BRAND.tagline}</div>
+          </div>
+        )}
+        <button
+          className="icon-btn sidebar-toggle"
+          title={collapsed ? "展开侧边栏" : "收起侧边栏"}
+          onClick={onToggle}
+        >
+          <ChevronIcon size={14} dir={collapsed ? "right" : "left"} />
+        </button>
       </div>
 
       <div className="sidebar-label">
-        <span>项目</span>
+        {!collapsed && <span>项目</span>}
         <button className="icon-btn" title="新建项目" onClick={onAdd}>
           <PlusIcon size={14} />
         </button>
@@ -58,7 +71,11 @@ export function Sidebar({
             key={project.id}
             className={`project-row ${project.id === selectedId ? "active" : ""}`}
           >
-            <button className="project-item" onClick={() => onSelect(project.id)}>
+            <button
+              className="project-item"
+              title={collapsed ? project.name : undefined}
+              onClick={() => onSelect(project.id)}
+            >
               <span className={dotClass(statuses[project.id])} />
               <span className="project-item-text">
                 <div className="project-item-name">{project.name}</div>
@@ -81,7 +98,7 @@ export function Sidebar({
             </button>
           </div>
         ))}
-        {config.projects.length === 0 && (
+        {config.projects.length === 0 && !collapsed && (
           <div className="project-item-meta" style={{ padding: "10px 9px" }}>
             还没有项目，点右上角 + 新建
           </div>
@@ -89,19 +106,24 @@ export function Sidebar({
       </div>
 
       <div className="sidebar-footer">
-        <button className="sidebar-action" onClick={onCompose} disabled={config.projects.length === 0}>
+        <button
+          className="sidebar-action"
+          title="提想法"
+          onClick={onCompose}
+          disabled={config.projects.length === 0}
+        >
           <IdeaIcon size={15} />
-          提想法
+          {!collapsed && "提想法"}
         </button>
         {canOpenDashboard && (
-          <button className="sidebar-action" onClick={onOpenDashboard}>
+          <button className="sidebar-action" title="打开完整看板" onClick={onOpenDashboard}>
             <TerminalIcon size={15} />
-            打开完整看板
+            {!collapsed && "打开完整看板"}
           </button>
         )}
-        <button className="sidebar-action" onClick={onSettings}>
+        <button className="sidebar-action" title="设置" onClick={onSettings}>
           <SettingsIcon size={15} />
-          设置
+          {!collapsed && "设置"}
         </button>
       </div>
     </aside>

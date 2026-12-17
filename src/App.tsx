@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "./api";
-import type { AppConfig, LogLine, ProjectStatus, Run, EngineState } from "./types";
+import type { AppConfig, LogLine, ProjectStatus, ProjectStates, Run, EngineState } from "./types";
 import { BRAND } from "./branding";
 import { Sidebar } from "./components/Sidebar";
 import { Overview } from "./components/Overview";
@@ -10,6 +10,7 @@ import { Logs } from "./components/Logs";
 import { Settings } from "./components/Settings";
 import { AddProject } from "./components/AddProject";
 import { IssueComposer } from "./components/IssueComposer";
+import { CommitDialog } from "./components/CommitDialog";
 import {
   CloseIcon,
   DashboardIcon,
@@ -39,6 +40,15 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [showCompose, setShowCompose] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => localStorage.getItem("agentdeck.sidebar.collapsed") === "1",
+  );
+  const [states, setStates] = useState<ProjectStates | null>(null);
+  const [issueStates, setIssueStates] = useState<Record<string, string>>({});
+  const [commitTarget, setCommitTarget] = useState<{
+    identifier: string;
+    title?: string;
+  } | null>(null);
   const [pendingRemove, setPendingRemove] = useState<{ id: string; name: string } | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -101,6 +111,60 @@ export default function App() {
       window.clearInterval(handle);
     };
   }, [config]);
+
+  // State labels of the selected project, used by the issue status picker.
+  useEffect(() => {
+    if (!selectedId) {
+      setStates(null);
+      return;
+    }
+    let alive = true;
+    api
+      .projectStates(selectedId)
+      .then((next) => {
+        if (alive) setStates(next);
+      })
+      .catch(() => {
+        if (alive) setStates(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [selectedId]);
+
+  // Current workflow state of every issue on screen, read from GitHub.
+  const trackedKey = Array.from(
+    new Set([
+      ...runs.map((run) => run.issue_identifier),
+      ...(state?.attention ?? []).map((item) => item.issue_identifier || ""),
+    ]),
+  )
+    .filter(Boolean)
+    .sort()
+    .join(",");
+
+  useEffect(() => {
+    if (!selectedId || !trackedKey) {
+      setIssueStates({});
+      return;
+    }
+    let alive = true;
+    const identifiers = trackedKey.split(",");
+    const load = async () => {
+      try {
+        const next = await api.issueStates(selectedId, identifiers);
+        if (alive) setIssueStates(next);
+      } catch {
+        /* the status column stays as it was */
+      }
+    };
+    load();
+    const handle = window.setInterval(load, 20000);
+    return () => {
+      alive = false;
+      window.clearInterval(handle);
+    };
+  }, [selectedId, trackedKey]);
 
   useEffect(() => {
     if (!selectedId) return;
@@ -352,6 +416,13 @@ export default function App() {
         config={config}
         selectedId={selectedId}
         statuses={statuses}
+        collapsed={sidebarCollapsed}
+        onToggle={() =>
+          setSidebarCollapsed((prev) => {
+            localStorage.setItem("agentdeck.sidebar.collapsed", prev ? "0" : "1");
+            return !prev;
+          })
+        }
         onSelect={setSelectedId}
         onRequestRemove={setPendingRemove}
         onAdd={() => setShowAdd(true)}
@@ -499,9 +570,17 @@ export default function App() {
                   statusLoaded={statusLoaded}
                   stateLoaded={stateLoaded}
                   runsLoaded={runsLoaded}
+                  projectId={selectedProject.id}
+                  states={states}
+                  issueStates={issueStates}
                   onOpenUrl={(url) => runAction(() => api.openUrl(url))}
                   onOpenDashboard={openDashboard}
                   onOpenInOpenCode={openInOpenCode}
+                  onCommit={(identifier, title) => setCommitTarget({ identifier, title })}
+                  onStateChanged={(identifier, label) =>
+                    setIssueStates((prev) => ({ ...prev, [identifier]: label }))
+                  }
+                  onToast={toast}
                 />
               ) : (
                 <Logs logs={logs} onCopy={(text) => {
@@ -604,6 +683,19 @@ export default function App() {
             setShowCompose(false);
             toast(`已创建 issue #${issue.number}`, "ok");
             if (issue.url) api.openUrl(issue.url).catch(() => undefined);
+          }}
+        />
+      )}
+
+      {commitTarget && selectedProject && (
+        <CommitDialog
+          projectId={selectedProject.id}
+          identifier={commitTarget.identifier}
+          issueTitle={commitTarget.title}
+          onClose={() => setCommitTarget(null)}
+          onToast={toast}
+          onDone={() => {
+            setCommitTarget(null);
           }}
         />
       )}

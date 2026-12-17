@@ -1,17 +1,21 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   AppConfig,
+  CommitResult,
   CreateProjectResult,
   CreatedIssue,
   IssueDraft,
+  IssueStates,
   LogLine,
   ModelsInfo,
   NewProjectInput,
   OpenInOpenCodeResult,
   Project,
+  ProjectStates,
   ProjectStatus,
   RunsResponse,
   WorkflowSettings,
+  WorkspaceChanges,
   EngineInfo,
   EngineState,
 } from "./types";
@@ -80,5 +84,19 @@ export const api = {
       body,
       kind,
       imagePaths,
+    }),
+  projectStates: (projectId: string) =>
+    invoke<ProjectStates>("project_states", { projectId }),
+  setIssueState: (projectId: string, issueIdentifier: string, target: string) =>
+    invoke<void>("set_issue_state", { projectId, issueIdentifier, target }),
+  issueStates: (projectId: string, identifiers: string[]) =>
+    invoke<IssueStates>("issue_states", { projectId, identifiers }),
+  workspaceChanges: (projectId: string, issueIdentifier: string) =>
+    invoke<WorkspaceChanges>("workspace_changes", { projectId, issueIdentifier }),
+  commitAndPush: (projectId: string, issueIdentifier: string, message: string) =>
+    invoke<CommitResult>("commit_and_push", {
+      projectId,
+      issueIdentifier,
+      message,
     }),
 };

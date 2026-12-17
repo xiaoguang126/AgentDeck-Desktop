@@ -112,6 +112,11 @@ fn main() {
             commands::set_autostart,
             commands::draft_issue,
             commands::create_issue,
+            commands::project_states,
+            commands::set_issue_state,
+            commands::issue_states,
+            commands::workspace_changes,
+            commands::commit_and_push,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

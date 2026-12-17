@@ -88,6 +88,39 @@ textarea {
   display: flex;
   flex-direction: column;
   padding: 14px 12px 10px;
+  transition: width 0.16s ease, flex-basis 0.16s ease;
+}
+.sidebar.collapsed {
+  width: 56px;
+  flex: 0 0 56px;
+  padding: 14px 8px 10px;
+}
+.sidebar.collapsed .brand {
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px 0 12px;
+}
+.sidebar.collapsed .sidebar-label {
+  justify-content: center;
+  padding: 8px 0 6px;
+}
+.sidebar.collapsed .project-item {
+  justify-content: center;
+  padding: 8px;
+}
+.sidebar.collapsed .project-item-text,
+.sidebar.collapsed .project-delete {
+  display: none;
+}
+.sidebar.collapsed .sidebar-action {
+  justify-content: center;
+  padding: 8px 0;
+}
+.sidebar-toggle {
+  margin-left: auto;
+}
+.sidebar.collapsed .sidebar-toggle {
+  margin-left: 0;
 }
 
 .brand {
@@ -95,6 +128,9 @@ textarea {
   align-items: center;
   gap: 10px;
   padding: 6px 8px 14px;
+}
+.brand-text {
+  min-width: 0;
 }
 
 .brand-mark {
@@ -634,6 +670,27 @@ table.runs tr:last-child td {
 table.runs tbody tr:hover {
   background: rgba(255, 255, 255, 0.015);
 }
+table.runs th,
+table.runs td {
+  vertical-align: top;
+}
+table.runs .tag,
+table.runs .state-select {
+  white-space: nowrap;
+}
+table.runs td:first-child {
+  min-width: 180px;
+  max-width: 320px;
+}
+.runs-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+.runs-actions .btn {
+  white-space: nowrap;
+}
 
 .tag {
   display: inline-flex;
@@ -822,6 +879,27 @@ table.runs tbody tr:hover {
   color: var(--muted);
   font-size: 12px;
   text-align: center;
+}
+.state-select {
+  background: #0d1219;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 3px 6px;
+  font-size: 11.5px;
+  color: var(--text-dim);
+  outline: none;
+}
+.state-select:hover {
+  color: var(--text);
+}
+.commit-files {
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 11.5px;
+  line-height: 1.7;
 }
 .composer-file {
   display: inline-flex;

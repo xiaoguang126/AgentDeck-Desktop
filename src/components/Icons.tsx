@@ -106,3 +106,15 @@ export const IdeaIcon = ({ size }: IconProps) => (
     <path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" />
   </svg>
 );
+
+export const ChevronIcon = ({
+  size,
+  dir = "left",
+}: IconProps & { dir?: "left" | "right" }) => (
+  <svg
+    {...base(size)}
+    style={dir === "right" ? { transform: "rotate(180deg)" } : undefined}
+  >
+    <path d="M15 6l-6 6 6 6" />
+  </svg>
+);
